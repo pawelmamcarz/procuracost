@@ -24,7 +24,10 @@ function formatCurrency(value: number, lang: Lang): string {
       maximumFractionDigits: 2,
     }).format(value);
   }
-  return `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value)} PLN`;
+  return `${new Intl.NumberFormat("en-GB", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)} PLN`;
 }
 
 function rangeText(value: CalibratedValue, lang: Lang, currency = true) {
