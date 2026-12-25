@@ -21,7 +21,7 @@ the user's language and pass `lang` (`pl` or `en`).
   about the user's organisation.
 - Sectoral and defence or security procurement have no scenario. Say so and stop
   without calling `compare`, even when the user asks for the closest scenario
-  anyway.
+  anyway. Do not offer your own calculation instead.
 - Every day in the model is a calendar day. For a monthly delay cost, multiply
   by 12, divide by 365, show that step and run only that value.
 - Legal waits are fixed. Do not offer to shorten them.
@@ -55,6 +55,7 @@ the user's language and pass `lang` (`pl` or `en`).
    - every entry in `warnings`, and what is `notMonetised`.
 5. When the user wants a report, call `decision_record` with the same inputs and
    give them the Markdown unchanged, saved to a file if they ask. A long record
-   comes in parts: fetch every part with `part` and join them in order. Never
+   comes in parts: fetch every part with `part`, one per call (never print two
+   parts in one output), and join them in order. Never
    present one part, or output marked as truncated, as the whole record. Relay
    any warnings in the second block.

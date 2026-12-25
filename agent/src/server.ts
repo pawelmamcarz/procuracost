@@ -48,7 +48,7 @@ serveStdio(() => {
     "decision_record",
     {
       description:
-        "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long records come in parts: a second block says how many and holds warnings. Fetch every part and join them in order. Call it when the user asks for the record or a report.",
+        "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long records come in parts: a second block says how many and holds warnings. Fetch every part, one per call (never print two parts in one output), and join them in order. Call it when the user asks for the record or a report.",
       inputSchema: recordSchema,
       annotations,
     },

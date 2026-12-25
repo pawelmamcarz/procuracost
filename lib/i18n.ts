@@ -6210,7 +6210,7 @@ const agentToolPl = {
   unchangedResult: (paths: string) =>
     `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`,
   recordPart: (part: number, parts: number) =>
-    `Część ${part} z ${parts}. Pobierz wszystkie części (argument part) i połącz je po kolei.`,
+    `Część ${part} z ${parts}. Pobierz wszystkie części (argument part), po jednej w wywołaniu, i połącz je po kolei.`,
 };
 
 const agentToolEn: typeof agentToolPl = {
@@ -6221,7 +6221,7 @@ const agentToolEn: typeof agentToolPl = {
   unchangedResult: (paths: string) =>
     `With your other values unchanged, none of these changes the result on its own: ${paths}.`,
   recordPart: (part: number, parts: number) =>
-    `Part ${part} of ${parts}. Fetch every part (the part argument) and join them in order.`,
+    `Part ${part} of ${parts}. Fetch every part (the part argument), one per call, and join them in order.`,
 };
 
 export const agentToolT = { pl: agentToolPl, en: agentToolEn } as const;

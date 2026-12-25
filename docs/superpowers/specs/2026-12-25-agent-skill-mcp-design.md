@@ -20,7 +20,8 @@ already use (Claude Code, Codex, Grok Build) and check the results themselves.
 - Same repository. One skill, one stdio MCP server that imports `lib/model-v2`.
 - Three tools: `list_scenarios` (all scenarios, or one in detail with step and
   role identifiers), `compare`, `decision_record` (the Markdown report the site
-  exports).
+  exports, in parts when long because some hosts cut long tool output).
+- Inputs that change nothing on their own are reported in `warnings`.
 - Overrides, always starting from a registered scenario: contract value, daily
   cost of inaction, role hourly rates, competition stress (as on the site), and
   active days, queue days, role hours and non-labour cost of unlocked steps.

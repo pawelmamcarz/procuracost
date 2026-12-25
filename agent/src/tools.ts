@@ -79,8 +79,9 @@ export const recordSchema = runSchema.extend({
     .describe("Which part of a long record to return"),
 });
 
-// Codex cuts tool output above about 40,000 bytes.
+// Codex cuts tool output above about 40,000 bytes. Warnings share that budget.
 const RECORD_PART_BYTES = 30_000;
+const MIN_RECORD_PART_BYTES = 10_000;
 
 type RangeInput = z.infer<typeof range>;
 type RunInput = z.infer<typeof runSchema>;
@@ -373,7 +374,11 @@ function splitByLines(text: string, maxBytes: number): string[] {
 export function decisionRecord(raw: unknown) {
   const { part, ...rest } = recordSchema.parse(raw);
   const { record, warnings } = run(rest);
-  const parts = splitByLines(buildResearchMarkdown(record, rest.lang), RECORD_PART_BYTES);
+  const budget = RECORD_PART_BYTES - Buffer.byteLength(warnings.join("\n"));
+  const parts = splitByLines(
+    buildResearchMarkdown(record, rest.lang),
+    Math.max(budget, MIN_RECORD_PART_BYTES)
+  );
   if (part > parts.length) {
     throw new Error(`There is no part ${part}: this record has ${parts.length}`);
   }

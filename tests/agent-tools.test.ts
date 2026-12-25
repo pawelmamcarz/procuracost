@@ -77,6 +77,28 @@ describe("agent tools", () => {
     }
   });
 
+  it("keeps a part and a long warnings block inside one output", () => {
+    const detail = steps(PUBLIC);
+    const resent = (["formalSequential", "adaptiveCompliant"] as const).flatMap((alternative) =>
+      detail[alternative]
+        .filter(({ locked }) => !locked)
+        .map((step) => ({
+          alternative,
+          stepId: step.id,
+          activeDays: step.activeDays,
+          queueDays: step.queueDays,
+          nonLabourCost: step.nonLabourCost,
+          roleHours: step.roleHours,
+        }))
+    );
+    const input = { scenarioId: PUBLIC, steps: resent };
+    const { parts } = decisionRecord(input);
+    for (let part = 1; part <= parts; part += 1) {
+      const { markdown, notes } = decisionRecord({ ...input, part });
+      expect(Buffer.byteLength(markdown + notes.join("\n"))).toBeLessThanOrEqual(30_500);
+    }
+  });
+
   it("refuses a part that does not exist, and part on compare", () => {
     expect(() => decisionRecord({ scenarioId: PRIVATE, part: 99 })).toThrow(/part 99/);
     expect(() => compare({ scenarioId: PRIVATE, part: 1 })).toThrow(/part/);

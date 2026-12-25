@@ -60,6 +60,13 @@ grok mcp add procuracost -- node ~/procuracost/agent/dist/procuracost-mcp.mjs
 
 Update with `git -C ~/procuracost pull`.
 
+In Codex with a custom or local model, long records can be cut. Add this line at
+the top of `~/.codex/config.toml`:
+
+```toml
+tool_output_token_limit = 12000
+```
+
 ## Other MCP clients
 
 ```json
@@ -82,6 +89,8 @@ Update with `git -C ~/procuracost pull`.
 
 - Every run starts from one of the ten registered scenarios. Sectoral and
   defence procurement are not covered.
+- Only one scenario is under PZP: a public IT open procedure with preliminary
+  market consultation. The others follow a private purchasing policy.
 - You can change the contract value, daily cost of delay, role hourly rates,
   the competition stress and unlocked steps. You cannot add or remove steps,
   change the initiation date or set amendment costs. Use the
