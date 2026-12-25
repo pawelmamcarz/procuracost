@@ -141,6 +141,13 @@ generated or interpreted as a model 2.3 output. Decision-threshold maps
 otherwise belong to the historical archive. A stale package contradicts the
 active model documentation.
 
+### Assistant plugin (`agent/`)
+
+`agent/` holds the skill and the local MCP server. Tool logic is in
+`agent/src/tools.ts` over the native model; `agent/dist/procuracost-mcp.mjs` is a
+committed, generated bundle. Run `npm run build:mcp` after any change under
+`lib/` or `agent/src/`, or `tests/agent-mcp-bundle.test.ts` fails.
+
 ### Routing: duplicated PL/EN route trees
 
 Polish is the default at the root. English lives under `app/(en)/en/` as a

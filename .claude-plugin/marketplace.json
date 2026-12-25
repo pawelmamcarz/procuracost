@@ -1,0 +1,12 @@
+{
+  "name": "procuracost",
+  "description": "ProcuraCost skill and local MCP server.",
+  "owner": { "name": "Paweł Mamcarz" },
+  "plugins": [
+    {
+      "name": "procuracost",
+      "source": "./agent",
+      "description": "Procurement workflow cost comparison: skill and local MCP server."
+    }
+  ]
+}

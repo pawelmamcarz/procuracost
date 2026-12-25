@@ -12,6 +12,7 @@
     "recompute": "tsx scripts/recompute.ts",
     "sweep": "tsx scripts/symmetry-sweep.ts",
     "replicate": "tsx scripts/generate-replication.ts",
+    "build:mcp": "tsx scripts/build-mcp.ts",
     "map:legacy": "tsx scripts/decision-map.ts"
   },
   "dependencies": {
@@ -31,15 +32,18 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
     "typescript": "^5",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "zod": "^4.6.7"
   }
 }

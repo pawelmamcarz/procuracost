@@ -6201,3 +6201,27 @@ const systemPageEn = {
 } satisfies LangShape<typeof systemPagePl>;
 
 export const systemPageT = { pl: systemPagePl, en: systemPageEn } as const;
+
+const agentToolPl = {
+  interpretation:
+    "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków, których nie ma w userInputs, pochodzą ze scenariusza. Żadne czasy ani pracochłonność nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
+  contractValueWithoutStress:
+    "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress).",
+  unchangedResult: (paths: string) =>
+    `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`,
+  recordPart: (part: number, parts: number) =>
+    `Część ${part} z ${parts}. Pobierz wszystkie części (argument part), po jednej w wywołaniu, i połącz je po kolei.`,
+};
+
+const agentToolEn: typeof agentToolPl = {
+  interpretation:
+    "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort not listed in userInputs come from the scenario. No duration or effort scales with the contract value. This is a cost comparison, not advice on which procedure to use.",
+  contractValueWithoutStress:
+    "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress).",
+  unchangedResult: (paths: string) =>
+    `With your other values unchanged, none of these changes the result on its own: ${paths}.`,
+  recordPart: (part: number, parts: number) =>
+    `Part ${part} of ${parts}. Fetch every part (the part argument), one per call, and join them in order.`,
+};
+
+export const agentToolT = { pl: agentToolPl, en: agentToolEn } as const;
