@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 ProcuraCost is a bilingual (PL/EN) Next.js 16 site for a procurement-economics
-research project. Native model 2.3.0 compares `formalSequential` and
+research project. Native model 2.3.2 compares `formalSequential` and
 `adaptiveCompliant` procurement workflow designs under the same legal and
 governance boundary. The interactive tools use a self-contained model layer in
 `lib/model-v2/`. There is no backend, database or API.
@@ -73,8 +73,8 @@ internals, routing or framework APIs.
 Changes to procurement economics belong in pure model modules, not components.
 
 - **`domain.ts`** defines model metadata and the public axes. Fixed metadata is
-  `schemaVersion: 2`, `modelVersion: "2.3.0"`,
-  `calibrationId: "source-scenario-2026-08-28"` and
+  `schemaVersion: 2`, `modelVersion: "2.3.2"`,
+  `calibrationId: "source-scenario-2026-10-28"` and
   `legalRulesetId: "pl-pzp-2026-2027"`.
 - **`calibrated-value.ts`** validates ordered low, central and high values plus
   range kind, evidence class and evidence identifiers.
@@ -205,9 +205,11 @@ artefacts use the separate pure functions in `lib/model-v2/replication.ts`.
 ### SEO and metadata
 
 `app/seo-config.ts` centralises `SITE_URL` and the canonical taglines. The
-canonical production host is `https://www.procuracost.com`. `VERCEL_URL` may win
-only for previews. The sitemap, robots file and Open Graph images read from this
-configuration.
+canonical production host is `https://www.procuracost.com` on Railway behind
+Cloudflare. Railway environments other than `production` block indexing and use
+`RAILWAY_PUBLIC_DOMAIN` when available. `NEXT_PUBLIC_SITE_URL` overrides the
+origin at build time and must be configured separately per environment. The
+sitemap, robots file and Open Graph metadata read from this configuration.
 
 ## Conventions that bite if ignored
 
@@ -228,8 +230,10 @@ configuration.
   must match `year.ISO-week.release.patch` or the config throws before the
   server starts. Quantitative model metadata is separate and lives in
   `lib/model-v2/domain.ts`.
-- **Design:** follow `CLAUDE_DESIGN.md`. Do not add prose em dashes, gradients,
-  shadows, generic card grids, JSX comments or a new chart library.
+- **Design:** follow `CLAUDE_DESIGN.md`, and walk its editor quality checklist
+  in the running app before handing off any UI change. Do not add prose em
+  dashes, gradients, shadows, generic card grids, JSX comments or a new chart
+  library.
 
 ## Repo sync (machine-specific)
 
@@ -256,6 +260,6 @@ current parameter, citation or instruction source.
   and distinguish empirical anchors from retained assumptions and user inputs.
 - **Evidence limit:** Szucs supports only the bounded competition-transfer
   stress. Contract-amendment and TCO differentials are zero in the native
-  calculation. Informal bypass remains non-monetised in native model 2.3.0.
+  calculation. Informal bypass remains non-monetised in native model 2.3.2.
 - **Historical scope:** references to model 2.1 or 2.2.2 are valid only when a
   document explicitly describes a past defect, audit or immutable archive.

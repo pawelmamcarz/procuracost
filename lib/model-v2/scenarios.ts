@@ -77,7 +77,11 @@ export interface ScenarioEconomicAssumptions {
   pathCompetitionDiffers: boolean;
   competitionDisadvantagedAlternative: AlternativeId | null;
   competitionTransferRate: CalibratedValue | null;
+  contractRigidityDiffers: boolean;
+  amendmentDisadvantagedAlternative: AlternativeId | null;
   amendmentDifferential: CalibratedValue;
+  amendmentContractYears: CalibratedValue | null;
+  costPerAmendment: CalibratedValue | null;
   tcoDifferential: CalibratedValue;
   bypass: NonMonetizedContractDimension;
 }
@@ -136,6 +140,14 @@ interface ScenarioSeed {
 const SCENARIO_SOURCE_URL = "https://www.procuracost.com/model/assumptions";
 const INITIATED_ON = "2026-08-28";
 const COMPETITION_EVIDENCE_ID = "szucs_discretion_price_2024";
+const AMENDMENT_EVIDENCE_ID = "beuve_amendment_frequency_2023";
+
+export const MODEL_QUANTITY_DECIMALS = 6;
+
+export function roundModelQuantity(value: number): number {
+  const scale = 10 ** MODEL_QUANTITY_DECIMALS;
+  return Math.round(value * scale) / scale;
+}
 
 function retainedValue(value: number, evidenceId: string): CalibratedValue {
   return {
@@ -184,6 +196,25 @@ export function createCompetitionTransferStress(): CalibratedValue {
     rangeKind: "stress",
     evidenceClass: "empirical_anchor",
     evidenceIds: [COMPETITION_EVIDENCE_ID],
+  };
+}
+
+// Signed allocation convention: the published-version post-print of Beuve,
+// Moszoro and Spiller (JLEO 39(1): 281-308, verified as MPRA paper 117230)
+// reports contractual-rigidity coefficients 0.014, 0.011 and 0.012 in Table 4.
+// The rigidity index sums seven category z-scores, so a one-standard-deviation
+// increase in each category maps to the full model profile of 1 and yields
+// 7 x coefficient = 0.098, 0.077 and 0.084 additional amendments per
+// contract-year. Frequency does not establish a monetary cost, so this
+// evidence is not used to monetise differences between alternatives.
+export function createAmendmentDifferentialRange(): CalibratedValue {
+  return {
+    low: 0.077,
+    central: 0.084,
+    high: 0.098,
+    rangeKind: "calibrated",
+    evidenceClass: "verified_postprint",
+    evidenceIds: [AMENDMENT_EVIDENCE_ID],
   };
 }
 
@@ -268,7 +299,9 @@ function workflowFromSeed(
       alternative === "formalSequential"
         ? seedStep.formalDays
         : seedStep.adaptiveDays;
-    const activeDays = baseActiveDays * supportProfile.timeMultiplier;
+    const activeDays = roundModelQuantity(
+      baseActiveDays * supportProfile.timeMultiplier
+    );
 
     const effortRatio =
       alternative === "adaptiveCompliant" &&
@@ -283,7 +316,9 @@ function workflowFromSeed(
         ][]
       ).map(([roleId, hours]) => [
         roleId,
-        valueFor(hours * effortRatio * supportProfile.timeMultiplier),
+        valueFor(
+          roundModelQuantity(hours * effortRatio * supportProfile.timeMultiplier)
+        ),
       ])
     );
     const consumesEffort = Object.values(seedStep.roleHours).some(
@@ -305,9 +340,11 @@ function workflowFromSeed(
       queueDays: valueFor(0),
       roleHours,
       nonLabourCost: valueFor(
-        (consumesEffort
-          ? activeDays * supportProfile.coordinationCostPerActiveDay
-          : 0) + toolCost
+        roundModelQuantity(
+          (consumesEffort
+            ? activeDays * supportProfile.coordinationCostPerActiveDay
+            : 0) + toolCost
+        )
       ),
       kind: "activity",
     };
@@ -511,6 +548,7 @@ function buildScenario(seed: ScenarioSeed): ScenarioV2 {
     assumptionId
   );
   const zeroDifferential = retainedValue(0, assumptionId);
+  const amendmentDifferential = createAmendmentDifferentialRange();
   const bypass: NonMonetizedContractDimension = {
     id: "informal_bypass",
     status: "notMonetized",
@@ -559,8 +597,12 @@ function buildScenario(seed: ScenarioSeed): ScenarioV2 {
       competitionTransferRate: seed.pathCompetitionDiffers
         ? createCompetitionTransferStress()
         : null,
-      amendmentDifferential: zeroDifferential,
-      tcoDifferential: retainedValue(0, assumptionId),
+      contractRigidityDiffers: false,
+      amendmentDisadvantagedAlternative: null,
+      amendmentDifferential,
+      amendmentContractYears: null,
+      costPerAmendment: null,
+      tcoDifferential: zeroDifferential,
       bypass,
     },
     calculationInput: {
@@ -733,8 +775,8 @@ const SCENARIO_SEEDS: ScenarioSeed[] = [
     dailyCostOfInaction: 0,
     roleDailyRates: DEFAULT_ROLE_RATES,
     retainedWorkflowTemplateId: "policy_control",
-    pathCompetitionDiffers: true,
-    competitionDisadvantagedAlternative: "adaptiveCompliant",
+    pathCompetitionDiffers: false,
+    competitionDisadvantagedAlternative: null,
     evidenceIds: [COMPETITION_EVIDENCE_ID],
     constructs: ["workflow_duration", "competition_transfer"],
   },

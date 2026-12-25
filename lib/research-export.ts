@@ -1,5 +1,6 @@
 import {
   modelV2T,
+  decisionRecordT,
   researchExportV2T,
   type Lang,
 } from "./i18n";
@@ -10,6 +11,7 @@ import type {
   DecisionRecordV2,
   MonetaryDriverRecord,
 } from "./model-v2/decision-record";
+import { centralDelaySensitivity, centralDifferenceWithoutDelay } from "./model-v2/decision-record";
 import { MODEL_V2_METADATA, type AlternativeId } from "./model-v2/domain";
 import type { ScenarioV2Id } from "./model-v2/scenarios";
 
@@ -28,6 +30,7 @@ export interface ResearchJsonV2 {
   alternatives: DecisionRecordV2["alternatives"];
   results: {
     comparison: DecisionRecordV2["comparison"];
+    delaySensitivity: { withoutDelay: number; byRate: RangeValues };
     drivers: DecisionRecordV2["drivers"];
     coverage: DecisionRecordV2["coverage"];
     nonMonetizedDimensions: DecisionRecordV2["nonMonetizedDimensions"];
@@ -122,7 +125,7 @@ function scenarioName(record: DecisionRecordV2, lang: Lang): string {
 function formatNumber(value: number, lang: Lang): string {
   return new Intl.NumberFormat(lang === "en" ? "en-GB" : "pl-PL", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 3,
   }).format(value);
 }
 
@@ -135,7 +138,7 @@ function formatCurrency(value: number, lang: Lang): string {
       maximumFractionDigits: 2,
     }).format(value);
   }
-  return `${formatNumber(value, lang)} PLN`;
+  return `${new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} PLN`;
 }
 
 function formatIsoDate(value: string, lang: Lang): string {
@@ -301,6 +304,7 @@ export function buildResearchJson(
     alternatives: record.alternatives,
     results: {
       comparison: record.comparison,
+      delaySensitivity: { withoutDelay: centralDifferenceWithoutDelay(record), byRate: centralDelaySensitivity(record) },
       drivers: record.drivers,
       coverage: record.coverage,
       nonMonetizedDimensions: record.nonMonetizedDimensions,
@@ -488,6 +492,14 @@ export function buildResearchCsv(
     csvRow(locale, {
       section: "comparison",
       record_id: "formalSequential_minus_adaptiveCompliant",
+      field_id: "withoutDelay",
+      value: centralDifferenceWithoutDelay(record),
+      localized_label: decisionRecordT[locale].delta.withoutDelay,
+    }),
+    rangeCsvRows(locale, "comparison", "formalSequential_minus_adaptiveCompliant", "delaySensitivityByRate", centralDelaySensitivity(record), { localized_label: decisionRecordT[locale].delta.delaySensitivity }),
+    csvRow(locale, {
+      section: "comparison",
+      record_id: "formalSequential_minus_adaptiveCompliant",
       field_id: "deltaCost",
       value: record.comparison.deltaCost,
       localized_label: tx.fields.deltaCost,
@@ -548,8 +560,20 @@ export function buildResearchCsv(
     ["contractValue", assumptions.contractValue],
     ["dailyCostOfInaction", assumptions.dailyCostOfInaction],
     ["amendmentDifferential", assumptions.amendmentDifferential],
-    ["tcoDifferential", assumptions.tcoDifferential],
   ];
+  if (assumptions.amendmentContractYears) {
+    calibratedAssumptions.push([
+      "amendmentContractYears",
+      assumptions.amendmentContractYears,
+    ]);
+  }
+  if (assumptions.costPerAmendment) {
+    calibratedAssumptions.push([
+      "costPerAmendment",
+      assumptions.costPerAmendment,
+    ]);
+  }
+  calibratedAssumptions.push(["tcoDifferential", assumptions.tcoDifferential]);
   if (assumptions.competitionTransferRate) {
     calibratedAssumptions.splice(2, 0, [
       "competitionTransferRate",
@@ -991,6 +1015,11 @@ export function buildResearchMarkdown(
       locale
     )} |`,
     "",
+    `**${decisionRecordT[locale].delta.withoutDelay}:** ${formatCurrency(centralDifferenceWithoutDelay(record), locale)}`,
+    "",
+    `**${decisionRecordT[locale].delta.delaySensitivity}:** ${decisionRecordT[locale].delta.delaySensitivityNote}`,
+    ...(["low", "central", "high"] as const).map((level) => `- ${tx.range[level]} (${formatCurrency(record.assumptions.dailyCostOfInaction[level], locale)}): ${formatCurrency(centralDelaySensitivity(record)[level], locale)}`),
+    "",
     `## ${tx.sections.drivers}`,
     "",
     `| ${tx.fields.driver} | ${tx.alternatives.formalSequential} | ${tx.alternatives.adaptiveCompliant} | ${tx.fields.deltaCost} |`,
@@ -1089,13 +1118,39 @@ export function buildResearchMarkdown(
     markdownRangeRow(
       tx.assumptions.amendmentDifferential,
       record.assumptions.amendmentDifferential,
-      locale
+      locale,
+      false
     ).replace(
       / \|$/,
       ` | ${
         tx.evidenceClasses[record.assumptions.amendmentDifferential.evidenceClass]
       } |`
     ),
+    ...(record.assumptions.amendmentContractYears
+      ? [
+          markdownRangeRow(
+            tx.assumptions.amendmentContractYears,
+            record.assumptions.amendmentContractYears,
+            locale,
+            false
+          ).replace(
+            / \|$/,
+            ` | ${tx.evidenceClasses[record.assumptions.amendmentContractYears.evidenceClass]} |`
+          ),
+        ]
+      : []),
+    ...(record.assumptions.costPerAmendment
+      ? [
+          markdownRangeRow(
+            tx.assumptions.costPerAmendment,
+            record.assumptions.costPerAmendment,
+            locale
+          ).replace(
+            / \|$/,
+            ` | ${tx.evidenceClasses[record.assumptions.costPerAmendment.evidenceClass]} |`
+          ),
+        ]
+      : []),
     markdownRangeRow(
       tx.assumptions.tcoDifferential,
       record.assumptions.tcoDifferential,

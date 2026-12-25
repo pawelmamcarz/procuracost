@@ -29,6 +29,7 @@ import {
   SCENARIO_V2_IDS,
   SCENARIOS_V2,
   createScenarioDraft,
+  selectCompetitionDisadvantagedAlternative,
   type ScenarioDraft,
 } from "@/lib/model-v2/scenarios";
 
@@ -97,6 +98,7 @@ describe("model 2.3 draft calculation materialisation", () => {
     const draft = createScenarioDraft("stable_private_standard_service");
     const sibling = createScenarioDraft("stable_private_standard_service");
     const siblingBefore = JSON.stringify(sibling);
+    draft.economicAssumptions = selectCompetitionDisadvantagedAlternative(draft.economicAssumptions, "adaptiveCompliant");
 
     draft.economicAssumptions.contractValue = {
       low: 2_000_000,
@@ -165,6 +167,7 @@ describe("model 2.3 draft calculation materialisation", () => {
     const adaptiveDraft = createScenarioDraft(
       "stable_private_standard_service"
     );
+    adaptiveDraft.economicAssumptions = selectCompetitionDisadvantagedAlternative(adaptiveDraft.economicAssumptions, "adaptiveCompliant");
     adaptiveDraft.economicAssumptions.competitionDisadvantagedAlternative =
       "adaptiveCompliant";
     const adaptiveInput = buildCalculationInputFromDraft(adaptiveDraft);
@@ -211,6 +214,7 @@ describe("model 2.3 draft calculation materialisation", () => {
     const missingSide = createScenarioDraft(
       "stable_private_standard_service"
     );
+    missingSide.economicAssumptions = selectCompetitionDisadvantagedAlternative(missingSide.economicAssumptions, "adaptiveCompliant");
     missingSide.economicAssumptions.competitionDisadvantagedAlternative = null;
     expect(() => buildCalculationInputFromDraft(missingSide)).toThrow(
       /competitionDisadvantagedAlternative.*required/i
@@ -504,7 +508,7 @@ describe("model 2.3 draft calculation materialisation", () => {
 
   it("rejects unsupported fixed metadata and non-zero amendment or TCO semantics", () => {
     const badMetadata = createScenarioDraft("fleet_tco_reframing");
-    (badMetadata.context as { modelVersion: string }).modelVersion = "2.3.1";
+    (badMetadata.context as { modelVersion: string }).modelVersion = "unsupported";
     expect(() => buildCalculationInputFromDraft(badMetadata)).toThrow(
       /modelVersion/i
     );
@@ -529,6 +533,136 @@ describe("model 2.3 draft calculation materialisation", () => {
         new RegExp(`${dimensionId}.*allocation`, "i")
       );
     }
+  });
+
+  it.each(["formalSequential", "adaptiveCompliant"] as const)(
+    "does not monetise amendments on either side when %s differs",
+    (disadvantaged) => {
+      const draft = createScenarioDraft("fleet_tco_reframing");
+      draft.economicAssumptions.contractRigidityDiffers = true;
+      draft.economicAssumptions.amendmentDisadvantagedAlternative = disadvantaged;
+      draft.economicAssumptions.amendmentContractYears = {
+        ...userFixed(2, ["user.years"]),
+        low: 1,
+        high: 3,
+        rangeKind: "calibrated",
+      };
+      draft.economicAssumptions.costPerAmendment = {
+        ...userFixed(20_000, ["user.amendment-cost"]),
+        low: 10_000,
+        high: 30_000,
+        rangeKind: "calibrated",
+      };
+
+      const input = buildCalculationInputFromDraft(draft);
+      const dimensionCost = (alternative: "formalSequential" | "adaptiveCompliant") =>
+        input.alternatives[alternative].contractDesign.dimensions.find(
+          ({ id }) => id === "contract_amendment"
+        )!;
+      const charged = dimensionCost(disadvantaged);
+      const other = dimensionCost(
+        disadvantaged === "formalSequential" ? "adaptiveCompliant" : "formalSequential"
+      );
+      if (charged.status !== "monetized" || other.status !== "monetized") {
+        throw new Error("Fixture requires monetized amendment dimensions");
+      }
+      const evidenceIds = [
+        "beuve_amendment_frequency_2023",
+      ];
+      expect(charged.cost).toMatchObject({
+        low: 0,
+        central: 0,
+        high: 0,
+        rangeKind: "calibrated",
+        evidenceClass: "verified_postprint",
+        evidenceIds,
+      });
+      expect(other.cost).toMatchObject({
+        low: 0,
+        central: 0,
+        high: 0,
+        rangeKind: "calibrated",
+        evidenceClass: "verified_postprint",
+        evidenceIds,
+      });
+      expect(() => calculateComparison(input)).not.toThrow();
+    }
+  );
+
+  it.each(["amendmentContractYears", "costPerAmendment"] as const)(
+    "validates optional %s without monetising amendments",
+    (field) => {
+      const missing = createScenarioDraft("fleet_tco_reframing");
+      missing.economicAssumptions.contractRigidityDiffers = true;
+      missing.economicAssumptions.amendmentDisadvantagedAlternative = "formalSequential";
+      missing.economicAssumptions.amendmentContractYears = userFixed(2);
+      missing.economicAssumptions.costPerAmendment = userFixed(10_000);
+      missing.economicAssumptions[field] = null;
+      expect(() => buildCalculationInputFromDraft(missing)).not.toThrow();
+      Reflect.deleteProperty(missing.economicAssumptions, field);
+      expect(() => buildCalculationInputFromDraft(missing)).not.toThrow();
+
+      const unexpected = createScenarioDraft("fleet_tco_reframing");
+      unexpected.economicAssumptions[field] = userFixed(1);
+      expect(() => buildCalculationInputFromDraft(unexpected)).toThrow(
+        /amendmentContractYears and costPerAmendment must be null/
+      );
+
+      for (const invalid of [
+        userFixed(-1),
+        userFixed(Infinity),
+        { ...userFixed(1), low: 2 },
+      ]) {
+        const draft = createScenarioDraft("fleet_tco_reframing");
+        draft.economicAssumptions.contractRigidityDiffers = true;
+        draft.economicAssumptions.amendmentDisadvantagedAlternative = "formalSequential";
+        draft.economicAssumptions.amendmentContractYears = userFixed(2);
+        draft.economicAssumptions.costPerAmendment = userFixed(10_000);
+        draft.economicAssumptions[field] = invalid;
+        expect(() => buildCalculationInputFromDraft(draft)).toThrow(
+          new RegExp(field)
+        );
+      }
+    }
+  );
+
+  it("rejects an incomplete or contradictory amendment allocation declaration", () => {
+    const missingSide = createScenarioDraft("fleet_tco_reframing");
+    missingSide.economicAssumptions.contractRigidityDiffers = true;
+    expect(() => buildCalculationInputFromDraft(missingSide)).toThrow(
+      /amendmentDisadvantagedAlternative.*required/i
+    );
+
+    const undeclaredSide = createScenarioDraft("fleet_tco_reframing");
+    undeclaredSide.economicAssumptions.amendmentDisadvantagedAlternative =
+      "adaptiveCompliant";
+    expect(() => buildCalculationInputFromDraft(undeclaredSide)).toThrow(
+      /amendmentDisadvantagedAlternative must be null/i
+    );
+
+    const negativeRate = createScenarioDraft("fleet_tco_reframing");
+    negativeRate.economicAssumptions.amendmentDifferential = {
+      ...negativeRate.economicAssumptions.amendmentDifferential,
+      low: -0.1,
+      central: 0,
+      high: 0.1,
+    };
+    expect(() => buildCalculationInputFromDraft(negativeRate)).toThrow(
+      /amendmentDifferential cannot be negative/i
+    );
+
+    const frequency = createScenarioDraft("fleet_tco_reframing");
+    frequency.economicAssumptions.contractRigidityDiffers = true;
+    frequency.economicAssumptions.amendmentDisadvantagedAlternative = "adaptiveCompliant";
+    frequency.economicAssumptions.amendmentContractYears = userFixed(2);
+    frequency.economicAssumptions.costPerAmendment = userFixed(10_000);
+    frequency.economicAssumptions.amendmentDifferential = {
+      ...frequency.economicAssumptions.amendmentDifferential,
+      low: 0,
+      central: 0.5,
+      high: 1.5,
+    };
+    expect(() => buildCalculationInputFromDraft(frequency)).not.toThrow();
   });
 
   it("remains sign-neutral when the materialised alternatives are swapped", () => {

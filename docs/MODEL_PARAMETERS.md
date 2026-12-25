@@ -1,10 +1,10 @@
 # ProcuraCost model 2.3 parameter and evidence contract
 
-**Model version:** 2.3.0
+**Model version:** 2.3.2
 
 **Schema version:** 2
 
-**Calibration identifier:** `source-scenario-2026-08-28`
+**Calibration identifier:** `source-scenario-2026-10-28`
 
 **Legal ruleset:** `pl-pzp-2026-2027`
 **Status:** transparent deterministic comparison model, not an empirical
@@ -135,13 +135,20 @@ identical value in all three cases.
 Evidence classes are:
 
 1. `empirical_anchor`;
-2. `official_case`;
-3. `practitioner_observation`;
-4. `illustrative_scenario`;
-5. `research_hypothesis`;
-6. `retained_legacy_assumption`;
-7. `user_input`;
-8. `legal_rule`.
+2. `verified_postprint`;
+3. `official_case`;
+4. `practitioner_observation`;
+5. `illustrative_scenario`;
+6. `research_hypothesis`;
+7. `retained_legacy_assumption`;
+8. `user_input`;
+9. `legal_rule`.
+
+`verified_postprint` marks a value anchored to a verified author post-print of
+the published version where the version of record could not be read directly
+and no erratum was found. It is stronger than a working-paper citation and
+weaker than a directly verified version of record, and the residual access
+uncertainty must be stated wherever the class is used.
 
 The three cases are declared scenario values. They are not confidence
 intervals, posterior intervals or estimates of sampling uncertainty. The engine
@@ -154,6 +161,21 @@ rate or daily delay cost. Crossing zero therefore does not prove a feasible
 sign reversal. For example, identical control maps have zero paired differences
 in all three cases while their outer envelope may extend below and above zero.
 An envelope touching zero admits equality; it does not contain both signs.
+
+Model 2.3.2 therefore also reports the paired-case difference:
+
+`pairedDelta_r = total_formalSequential,r - total_adaptiveCompliant,r` for `r` in low, central, high
+
+Paired cases hold the shared inputs of one purchase (role rates and the daily
+cost of inaction) at the same declared case for both alternatives. The
+diagnostics classify them separately as `equal`, `formalSequential_lower`,
+`adaptiveCompliant_lower` or `varies_across_cases`. A paired classification is
+conditional on the declared inputs, in particular on the declared elapsed-day
+difference and daily cost of inaction (section 9.1). It is not evidence that
+either workflow design is cheaper in practice. Under an alternative swap each
+paired case negates element-wise.
+
+The decision record shows paired cases only in driver analysis, in a table of per-case component differences (role, non-labour, delay, contract) whose columns sum to the paired totals, followed by the daily-delay-cost caveat and the central delay share (signed central delay difference divided by the central difference, omitted when that difference is zero). The summary and exports are unchanged.
 
 ## 5. Procurement process maps
 
@@ -176,7 +198,10 @@ For range case `r`, the finish time of step `s` is:
 `finish_r(s) = max(finish_r(p) for p in predecessors(s)) + activeDays_r(s) + queueDays_r(s)`
 
 A step without a predecessor starts at zero. The alternative's elapsed duration
-is the maximum finish time across its steps. Staff effort and non-labour cost
+is the maximum finish time across its steps, rounded to six decimal places
+(`MODEL_QUANTITY_DECIMALS`) to remove binary floating-point artefacts such as
+2.0999999999999996 days. Materialised reference-map active days, role hours and
+non-labour costs use the same rounding. Staff effort and non-labour cost
 are summed over all steps, not only the critical path.
 
 The reported critical path includes zero-duration prerequisites and terminal
@@ -232,8 +257,8 @@ never valid outputs and must not silently become JSON null values.
 
 The 2, 6 and 9 per cent stress is applied only where the comparison explicitly
 declares different supplier access and identifies the alternative with the
-restricted access. In the canonical registry this occurs only in the stable
-standard-service sensitivity scenario:
+restricted access. No canonical starting scenario declares this difference;
+it can be selected separately as a stress:
 
 `competitionTransfer_restricted = contractValue x {0.02, 0.06, 0.09}`
 
@@ -252,10 +277,33 @@ the market-access mechanism rather than infer it from the word adaptive.
 
 ### 7.2 Contract amendment and TCO
 
-Contract-amendment and TCO differentials are zero in every native 2.3 starting
-scenario. No coefficient from an amendment study and no general TCO percentage
-is monetised without a signed allocation convention and evidence for the
-specific comparison.
+The contract-amendment differential is anchored to Beuve, Moszoro and Spiller
+(2023, JLEO 39(1): 281-308), verified through the author post-print of the
+published version (MPRA paper 117230). Table 4 of that version reports
+contractual-rigidity coefficients of 0.014, 0.011 and 0.012 for the annual
+amendment frequency. The rigidity index sums seven category z-scores, so a
+one-standard-deviation increase in every category implies 0.098, 0.077 and
+0.084 additional amendments per contract-year:
+
+`amendmentDifferential = {0.077, 0.084, 0.098} per contract-year`
+
+The frequency differential does not measure the monetary cost of an amendment.
+The model therefore assigns zero monetary amendment differential to both
+alternatives, including when a rigidity difference is declared. The observed
+frequency is retained as evidence for further research, not as a price or a
+percentage of contract value.
+
+Residual uncertainty: the earlier NBER working paper (w28491) reports a 0.015
+coefficient consistent with the 7.7-10.5 per cent prose range, while the
+published version prints 0.014 and its retained prose is internally
+inconsistent (7 x 0.014 = 0.098 < 0.105). No erratum or corrigendum was found
+in Crossref, Crossmark or the journal, and the OUP version of record was not
+read directly (access blocked), so a marginal possibility remains that it
+differs from the verified post-print.
+
+The TCO differential is zero in every native 2.3 starting scenario. No general
+TCO percentage is monetised without a signed allocation convention and
+evidence for the specific comparison.
 
 A TCO analysis may still be prepared outside this delta. A language model such
 as Bielik may structure market data for review, while the transparent
@@ -266,7 +314,7 @@ deterministic calculation must remain separate and auditable.
 Informal bypass is present in the decision record as `notMonetized`. The model
 does not infer a bypass probability from workflow design, system ownership or
 readiness. Monetisation requires observed or user-supplied rates and an explicit
-method that is not part of native model 2.3.0.
+method that is not part of native model 2.3.2.
 
 ## 8. Retained starting assumptions
 
@@ -297,8 +345,13 @@ For the fleet, ERP, logistics and critical-material scenarios, model 2.3 retains
 the `44/24` aggregate base-day totals from the strategic-private template. The
 public-IT scenario retains the `42/26` non-legal totals from the PZP-open
 template. It does not retain the old step topology for these five scenarios.
-Step order, allocation of aggregate days across steps and role-hour allocations
-are new illustrative model 2.3 inputs. They expose the named mechanism and a
+Step order, allocation of aggregate days across steps and formal/sequential
+role-hour allocations are new illustrative model 2.3 inputs. Each reference-map
+step declares one set of role hours. The adaptive/compliant hours of that step
+are derived by multiplying them by the step's adaptive-to-formal day ratio, so
+staff effort is assumed proportional to active days. This coupling is a
+modelling convention, not evidence; a shorter adaptive step therefore also
+carries fewer hours, and a longer one (discovery) carries more. They expose the named mechanism and a
 visible trade-off; they are not observations or effects inferred from the
 official cases.
 
@@ -378,19 +431,45 @@ be stated clearly and must not be confused with a statutory penalty.
 | `logistics_service_redesign` | `logistics` | private policy, competitive | complex service, sourcing event | transactional ERP | 8,000,000 | 1,800 | none declared |
 | `critical_material_continuity` | `production` | private policy, negotiated | continuity-critical, sourcing event | manual | 12,000,000 | 50,000 | none declared |
 | `public_it_open_with_market_consultation` | `pipe_vs_field` | PZP classic EU, open | incomplete requirement, sourcing event | transactional ERP | 5,000,000 | 10,000 | none declared |
-| `stable_private_standard_service` | `governance_control` | private policy, competitive | standard recurring, sourcing event | integrated source-to-pay | 5,000,000 | 0 | adaptive/compliant: restricted shortlist or incumbent continuation |
+| `stable_private_standard_service` | `governance_control` | private policy, competitive | standard recurring, sourcing event | integrated source-to-pay | 5,000,000 | 0 | none declared |
 | `stable_capex_replacement` | `capex_investment` | private policy, competitive | capital investment, sourcing event | transactional ERP | 15,000,000 | 13,700 | none declared |
 | `discovery_solution_codesign` | `discovery_rd` | private policy, negotiated | incomplete requirement, sourcing event | transactional ERP | 3,000,000 | 5,500 | none declared |
 | `catalog_calloff_control` | `catalog` | private policy, framework call-off | standard recurring, catalogue call-off | integrated source-to-pay | 50,000 | 500 | none declared |
 | `mrp_release_control` | `mrp` | private policy, framework call-off | continuity-critical, MRP release | integrated source-to-pay | 500,000 | 8,000 | none declared |
 
-Contract value affects the canonical starting calculation only in the stable
-standard-service sensitivity scenario, through its declared competition-transfer
-cost. Contract values, daily costs and role rates are retained starting
+Contract value affects a declared competition-transfer stress, not the canonical
+starting calculations. Contract values, daily costs and role rates are retained starting
 assumptions. Workflow-map provenance follows section 8.2. The catalogue and MRP controls use identical
 maps and no supplier-access difference, so the central comparison is zero. The
 outer envelope is symmetric because the aligned path ranges are identical.
 All canonical scenarios use the initiation date 28 August 2026.
+
+### 9.1 What drives the canonical results
+
+Central values, model 2.3.2. Differences are formal/sequential minus
+adaptive/compliant in PLN; `delay` is the elapsed-day difference times the
+central daily cost of inaction.
+
+| Scenario | Elapsed days (formal / adaptive) | Role | Non-labour | Delay | Contract | Central delta | Paired cases (low / central / high) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `fleet_tco_reframing` | 44 / 24 | 2,186 | 2,000 | 100,000 | 0 | 104,186 | 29,186 / 104,186 / 404,186 |
+| `erp_transformation_discovery` | 50.6 / 27.6 | 12,220 | 4,600 | 188,600 | 0 | 205,420 | 63,970 / 205,420 / 771,220 |
+| `logistics_service_redesign` | 44 / 24 | 6,000 | 2,000 | 36,000 | 0 | 44,000 | 17,000 / 44,000 / 152,000 |
+| `critical_material_continuity` | 61.6 / 33.6 | 7,967 | 14,000 | 1,400,000 | 0 | 1,421,967 | 371,967 / 1,421,967 / 5,621,967 |
+| `public_it_open_with_market_consultation` | 87 / 71 | -17,423 | 1,600 | 160,000 | 0 | 144,177 | 24,177 / 144,177 / 624,177 |
+| `stable_private_standard_service` | 14 / 14 | 0 | 0 | 0 | -300,000 | -300,000 | -100,000 / -300,000 / -450,000 |
+| `stable_capex_replacement` | 120 / 84 | 11,176 | 3,600 | 493,200 | 0 | 507,976 | 138,076 / 507,976 / 1,987,576 |
+| `discovery_solution_codesign` | 34 / 47 | -19,424 | -1,300 | -71,500 | 0 | -92,224 | -38,599 / -92,224 / -306,724 |
+| `catalog_calloff_control` | 2.1 / 2.1 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 |
+| `mrp_release_control` | 1.4 / 1.4 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 |
+
+In every scenario with a non-zero workflow difference the delay term carries
+most of the central difference (78 to 111 per cent). The sign of those results
+therefore follows the retained or illustrative elapsed-day totals of section
+8.2 multiplied by a daily cost of inaction that ProcuraCost cannot verify. The
+table describes the arithmetic of the declared starting points. It is not an
+empirical finding about formal or adaptive procurement and must not be quoted
+as one.
 
 ## 10. When adaptive work has or lacks a mechanism
 
@@ -433,11 +512,17 @@ Active external records include:
   Procurement](https://public-buyers-community.ec.europa.eu/resources/guidance-innovation-procurement);
 - [Szucs (2024), Discretion and favoritism in public
   procurement](https://doi.org/10.1093/jeea/jvad017).
+- [Beuve, Moszoro and Spiller (2023), Doing It by the Book: Political
+  Contestability and Public Contract
+  Renegotiations](https://mpra.ub.uni-muenchen.de/117230/1/Renegotiations_v5c.pdf)
+  (verified author post-print of JLEO 39(1): 281-308).
 
 The four official cases support qualitative mechanisms only. The internal record
 `model_2_3_mechanism_workflow_allocations` documents the five illustrative step
 maps and their mixed provenance with the retained support profiles. Szucs supports
 the bounded competition-transfer stress under a stated transfer assumption.
+Beuve, Moszoro and Spiller support the bounded contract-amendment differential
+under the signed allocation convention of section 7.2, as `verified_postprint`.
 None supplies aggregate workflow days, step allocations, role hours, role rates,
 support costs or daily costs.
 

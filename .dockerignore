@@ -1,0 +1,24 @@
+# Closed build context; excludes local settings, env, tests and provider configuration.
+**
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!app/
+!app/**
+!components/
+!components/**
+!lib/
+!lib/**
+!public/
+!public/**
+**/node_modules
+**/.next
+**/.git
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.test.*
+**/utarte-kody-odzyskiwania*

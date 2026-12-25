@@ -12,6 +12,8 @@ import {
   SCENARIO_V2_IDS,
   SCENARIOS_V2,
   createScenarioDraft,
+  MODEL_QUANTITY_DECIMALS,
+  roundModelQuantity,
 } from "@/lib/model-v2/scenarios";
 import * as scenarioModule from "@/lib/model-v2/scenarios";
 import {
@@ -50,6 +52,44 @@ function copyAt(lang: "pl" | "en", key: string): string | undefined {
 }
 
 describe("model 2.3 canonical scenarios", () => {
+  it("normalises support-profile quantities to six decimal places", () => {
+    expect(MODEL_QUANTITY_DECIMALS).toBe(6);
+    expect(roundModelQuantity(50.599999999999994)).toBe(50.6);
+    for (const value of [50.599999999999994, 0.12345678, 12.3456789]) {
+      expect(Math.abs(roundModelQuantity(value) - value)).toBeLessThanOrEqual(1e-6);
+    }
+    for (const scenario of SCENARIOS_V2) {
+      expect(scenario.economicAssumptions.amendmentContractYears).toBeNull();
+      expect(scenario.economicAssumptions.costPerAmendment).toBeNull();
+      for (const alternative of Object.values(scenario.calculationInput.alternatives)) {
+        for (const step of alternative.workflowDesign.steps) {
+          for (const value of [step.activeDays, step.nonLabourCost, ...Object.values(step.roleHours)]) {
+            expect(value.central).toBe(roundModelQuantity(value.central));
+          }
+        }
+      }
+    }
+  });
+
+  it.each([
+    ["catalog_calloff_control", 2.1],
+    ["erp_transformation_discovery", 50.6],
+  ] as const)("rounds %s central critical-path days exactly to %s", (id, expected) => {
+    const scenario = SCENARIOS_V2.find((scenario) => scenario.id === id)!;
+    const result = calculateComparison(scenario.calculationInput);
+
+    expect(result.formalSequential.elapsedDays.central).toBe(expected);
+    if (id === "catalog_calloff_control") {
+      expect(result.adaptiveCompliant.elapsedDays.central).toBe(expected);
+    }
+  });
+
+
+  it("starts the standard service comparison with equal market access", () => {
+    const draft = createScenarioDraft("stable_private_standard_service");
+    expect(draft.economicAssumptions.pathCompetitionDiffers).toBe(false);
+    expect(draft.economicAssumptions.competitionDisadvantagedAlternative).toBeNull();
+  });
   it("registers exactly the ten canonical IDs with manual legacy aliases", () => {
     expect(SCENARIO_V2_IDS).toEqual(EXPECTED_SCENARIOS.map(([id]) => id));
     expect(SCENARIOS_V2).toHaveLength(10);
@@ -161,7 +201,16 @@ describe("model 2.3 canonical scenarios", () => {
         rangeKind: "stress",
         evidenceClass: "retained_legacy_assumption",
       });
-      expect(economicAssumptions.amendmentDifferential.central).toBe(0);
+      expect(economicAssumptions.amendmentDifferential).toMatchObject({
+        low: 0.077,
+        central: 0.084,
+        high: 0.098,
+        rangeKind: "calibrated",
+        evidenceClass: "verified_postprint",
+        evidenceIds: ["beuve_amendment_frequency_2023"],
+      });
+      expect(economicAssumptions.contractRigidityDiffers).toBe(false);
+      expect(economicAssumptions.amendmentDisadvantagedAlternative).toBeNull();
       expect(economicAssumptions.tcoDifferential.central).toBe(0);
       expect(economicAssumptions.bypass.status).toBe("notMonetized");
 
@@ -175,6 +224,57 @@ describe("model 2.3 canonical scenarios", () => {
         });
       } else {
         expect(economicAssumptions.competitionTransferRate).toBeNull();
+      }
+    }
+  });
+
+  it("anchors the amendment differential to the published-version Table 4 coefficients", () => {
+    // Beuve, Moszoro and Spiller, JLEO 39(1): 281-308, verified post-print
+    // (MPRA 117230): Table 4 coefficients 0.014, 0.011 and 0.012 multiplied by
+    // the seven summed rigidity z-score categories.
+    const publishedTable4Coefficients = [0.014, 0.011, 0.012] as const;
+    const impliedPerContractYear = publishedTable4Coefficients.map(
+      (coefficient) => coefficient * 7
+    );
+    expect(impliedPerContractYear[0]).toBeCloseTo(0.098, 10);
+    expect(impliedPerContractYear[1]).toBeCloseTo(0.077, 10);
+    expect(impliedPerContractYear[2]).toBeCloseTo(0.084, 10);
+
+    for (const scenario of SCENARIOS_V2) {
+      const { amendmentDifferential } = scenario.economicAssumptions;
+      expect(amendmentDifferential.low).toBeCloseTo(0.011 * 7, 10);
+      expect(amendmentDifferential.central).toBeCloseTo(0.012 * 7, 10);
+      expect(amendmentDifferential.high).toBeCloseTo(0.014 * 7, 10);
+      expect(amendmentDifferential.low).toBe(0.077);
+      expect(amendmentDifferential.central).toBe(0.084);
+      expect(amendmentDifferential.high).toBe(0.098);
+    }
+
+    const record = EVIDENCE_REGISTRY.find(
+      ({ id }) => id === "beuve_amendment_frequency_2023"
+    );
+    expect(record).toBeDefined();
+    expect(record?.type).toBe("verified_postprint");
+    expect(record?.constructs).toContain("contract_amendment");
+  });
+
+  it("monetises no amendment differential without a declared rigidity difference", () => {
+    for (const scenario of SCENARIOS_V2) {
+      for (const alternative of [
+        scenario.calculationInput.alternatives.formalSequential,
+        scenario.calculationInput.alternatives.adaptiveCompliant,
+      ]) {
+        const dimension = alternative.contractDesign.dimensions.find(
+          ({ id }) => id === "contract_amendment"
+        )!;
+        expect(dimension.status).toBe("monetized");
+        if (dimension.status !== "monetized") continue;
+        expect(dimension.cost).toMatchObject({
+          low: 0,
+          central: 0,
+          high: 0,
+          evidenceClass: "retained_legacy_assumption",
+        });
       }
     }
   });
@@ -193,16 +293,9 @@ describe("model 2.3 canonical scenarios", () => {
         evidenceIds:
           economicAssumptions.competitionTransferRate?.evidenceIds,
       }))
-    ).toEqual([
-      {
-        id: "stable_private_standard_service",
-        disadvantaged: "adaptiveCompliant",
-        evidenceIds: ["szucs_discretion_price_2024"],
-      },
-    ]);
+    ).toEqual([]);
 
     for (const scenario of SCENARIOS_V2) {
-      if (scenario.id === "stable_private_standard_service") continue;
       expect(
         scenario.economicAssumptions.competitionDisadvantagedAlternative,
         scenario.id
@@ -249,9 +342,7 @@ describe("model 2.3 canonical scenarios", () => {
         evidenceIds: ["szucs_discretion_price_2024"],
       },
     });
-    expect(initial.competitionDisadvantagedAlternative).toBe(
-      "adaptiveCompliant"
-    );
+    expect(initial.competitionDisadvantagedAlternative).toBeNull();
   });
 
   it("retains the legacy scenario centres and workflow timings as labelled assumptions", () => {

@@ -115,6 +115,17 @@ describe("model assumptions routes", () => {
     expect(markup).toContain("data-neutral-delta=\"0\"");
   });
 
+  it("locks tabular numerals on locked legal days and neutral-control costs", () => {
+    const source = readFileSync("components/ModelAssumptionsPage.tsx", "utf8");
+    const numericDdClass =
+      "font-mono text-sm font-semibold tabular-nums text-gray-950";
+
+    expect(source).not.toContain(
+      "font-mono text-sm font-semibold text-gray-950"
+    );
+    expect(occurrences(source, numericDdClass)).toBe(7);
+  });
+
   it("keeps the complete assumptions dictionary in exact PL/EN leaf parity", () => {
     expect(leafPaths(modelAssumptionsT.pl).sort()).toEqual(
       leafPaths(modelAssumptionsT.en).sort()
@@ -147,11 +158,11 @@ describe("model assumptions routes", () => {
       "not a property of adaptive workflow design",
     ],
   ] as const)(
-    "discloses the bounded Szucs counterfactual and its side in %s",
+    "discloses the optional bounded Szucs counterfactual without a default side in %s",
     (_lang, Page, sideLabel, mechanism, boundary) => {
       const markup = renderToStaticMarkup(createElement(Page));
 
-      expect(markup).toContain(sideLabel);
+      expect(markup).not.toContain(sideLabel);
       expect(markup).toContain(mechanism);
       expect(markup).toContain(boundary);
     }
@@ -180,7 +191,7 @@ describe("model assumptions routes", () => {
       .map((match) => match[1])
       .filter((label) => label.startsWith(prefix));
 
-    expect(labels).toHaveLength(6);
-    expect(new Set(labels).size).toBe(6);
+    expect(labels).toHaveLength(7);
+    expect(new Set(labels).size).toBe(7);
   });
 });

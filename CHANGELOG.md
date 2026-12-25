@@ -1,5 +1,118 @@
 # Changelog
 
+## 2026-10-28: model 2.3.2
+
+- Assign a new model version and calibration identifier to the revised
+  scenario registry and amendment-cost boundary. Amendment frequency remains
+  evidence and is not converted to money. The standard-service starting
+  scenario assumes equal supplier access; a competition stress is optional.
+- Report the central difference without delay cost and its sensitivity to
+  daily delay cost in the record and research exports.
+- Reject links and saved drafts from models 2.3.0 and 2.3.1 as incompatible rather than
+  silently recalculating them under the new rules. Existing browser storage is
+  not automatically deleted; saving a new draft can replace the old draft.
+- Run Turbopack's Node evaluation in worker threads. This avoids the local
+  socket failure observed with the child-process strategy in Codex on macOS.
+- Update Next.js and its ESLint preset to 16.4.3, and refresh vulnerable
+  transitive packages within their allowed ranges before the release.
+
+## 2026-10-23: model 2.3.1
+
+Validation pass. No scenario economic value,
+legal rule, support multiplier, rate, day total or daily cost changed. All ten
+central differences and outer envelopes are unchanged.
+
+- Stale replication JSON: `replication/outputs/built-in-scenarios.json` on
+  `main` predated the Beuve amendment record (it still carried a zero
+  amendment differential with the retained-legacy class). Regenerated, and a
+  new freshness test now regenerates all three artefacts in memory and fails
+  on any byte difference, closing the gap left by CI not running `replicate`.
+- Paired-case difference: the engine, decision record, diagnostics and
+  replication artefacts now also report `deltaCostPairedCases` (formal minus
+  adaptive per aligned low, central and high case) with a separate
+  `pairedSign` classification. The outer envelope combines a low daily cost of
+  inaction for one alternative with a high one for the other, so it classified
+  every scenario, including the identical-map controls, as `crosses_zero`. The
+  controls now also classify as `equal`. The swap audit checks element-wise
+  negation of the paired cases.
+- Contract-amendment unit: the Beuve differential is a frequency (amendments
+  per contract-year) but was multiplied by the contract value, implying one
+  amendment costs the whole contract. Monetisation now requires a declared
+  rigidity difference plus `amendmentContractYears` and `costPerAmendment`
+  (`differential x years x cost per amendment`). The guard capping the
+  differential at 1 was removed because it is not a share. No canonical
+  scenario declares a rigidity difference, so results are unchanged.
+- Floating-point artefacts: materialised days, role hours and non-labour costs
+  and computed elapsed days are rounded to six decimals
+  (`MODEL_QUANTITY_DECIMALS`), so records show 50.6 and 2.1 days instead of
+  50.599999999999994 and 2.0999999999999996.
+- Documentation: `docs/MODEL_PARAMETERS.md` gains section 9.1 (driver table:
+  the delay term carries 78 to 111 per cent of every non-zero workflow
+  difference) and discloses that adaptive role hours are derived from formal
+  hours by the step day ratio.
+
+## 2026-10-04: design-contract pass and editor quality checklist
+
+A full design audit against `CLAUDE_DESIGN.md`, followed by same-day fixes.
+
+- Added the editor quality checklist to `CLAUDE_DESIGN.md` and pointed
+  `AGENTS.md` and `CLAUDE.md` at it: UI work is reviewed in the running app,
+  in both languages, at 320 px and desktop width, before hand-off.
+- Surfaced the bounded Tunnel and Field visual (`BoundaryField`) on the model
+  page in both locales; deleted the orphaned `PipeFieldDiagram`, which carried
+  hardcoded copy and the obsolete SIWZ term.
+- Process rail: connectors now show arrow direction, the critical path uses
+  line weight plus blue emphasis (lane red/green is identity-only), the mobile
+  sequence draws vertical connectors, and node timings use tabular numerals.
+- Unified the cobalt numbered-rule motif behind
+  `components/NumberedProvenanceRule.tsx` across the homepage record
+  structure, the four-stage journey, the evidence docket and the practice
+  reference chain.
+- Accessibility: small meta text moved from gray-400 to gray-500 for WCAG AA
+  (the contract now reserves gray-400 for decorative mono notation); reduced
+  motion honoured on the suitability controls; tabular numerals added to the
+  assumptions-page cost and day values and to the comparison-row counts.
+- Copy: removed winner, ranking and recommendation vocabulary, American
+  spellings and the obsolete SIWZ term from the legacy dictionaries and
+  `lib/process-templates.ts`; replaced "Zamawiający (biznes)" with
+  "Wnioskodawca biznesowy"; migration fallback strings moved into the paired
+  calculatorV2 dictionary.
+- Legacy quarantine components brought inside the visual contract: no
+  gradients, shadows, glass, radar charts or five-column grids anywhere in the
+  repo. `tests/design-contract.test.ts` now enforces the radar ban, the
+  hex-in-className ban and the red/green colour semantics.
+- Fixed the red HEAD: added the missing `evidence.beuve.*` copy and the
+  `verified_postprint` labels to all PL/EN dictionaries for the committed
+  `beuve_amendment_frequency_2023` evidence record.
+
+## 2026-09-22: contract-amendment differential anchored to the published Beuve version
+
+Source audit closure for the contract-amendment dimension of native model
+2.3.0.
+
+- Replaced the hard-zero guard on the amendment differential with an anchored
+  range. The verified author post-print of the published version (Beuve,
+  Moszoro and Spiller, JLEO 39(1): 281-308; MPRA paper 117230) reports Table 4
+  coefficients of 0.014, 0.011 and 0.012; multiplied by the seven summed
+  rigidity z-score categories they imply 0.098, 0.077 and 0.084 additional
+  amendments per contract-year. The scenario assumption is now
+  `{0.077, 0.084, 0.098}` with the new `verified_postprint` evidence class and
+  the `beuve_amendment_frequency_2023` evidence record.
+- Documented the signed allocation convention: the seven-category z-score
+  index maps onto the model profile so that a declared full-profile rigidity
+  difference carries the entire published range, and the differential is
+  monetised as contract value times the differential only on the alternative
+  explicitly declared more rigid (`contractRigidityDiffers` plus
+  `amendmentDisadvantagedAlternative`), never inferred from a workflow label.
+  No canonical scenario declares a rigidity difference, so monetised amendment
+  costs, scenario results and the difference envelopes are unchanged.
+- Recorded the residual uncertainty: the NBER working paper (w28491) prints
+  0.015 and a consistent 7.7-10.5 per cent prose range; the published version
+  prints 0.014 with internally inconsistent prose; no erratum was found and
+  the OUP version of record could not be read directly.
+- The TCO differential and the informal-bypass boundary are unchanged. Legacy
+  model 2.2.2 modules and archives remain sealed.
+
 ## 2026-08-29: model 2.3.0
 
 Model 2.3 replaces the active 2.2.2 optimiser and aggregate path profiles with
