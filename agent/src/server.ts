@@ -7,6 +7,7 @@ import {
   decisionRecord,
   listScenarios,
   listScenariosSchema,
+  recordSchema,
   runSchema,
 } from "./tools";
 
@@ -47,13 +48,13 @@ serveStdio(() => {
     "decision_record",
     {
       description:
-        "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long; call it when the user asks for the record or a report. A second block, if present, holds warnings to relay.",
-      inputSchema: runSchema,
+        "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long records come in parts: a second block says how many and holds warnings. Fetch every part and join them in order. Call it when the user asks for the record or a report.",
+      inputSchema: recordSchema,
       annotations,
     },
     async (input) => {
-      const { markdown, warnings } = decisionRecord(input);
-      return text(markdown, ...(warnings.length ? [warnings.join("\n")] : []));
+      const { markdown, notes } = decisionRecord(input);
+      return text(markdown, ...(notes.length ? [notes.join("\n")] : []));
     }
   );
 

@@ -101,6 +101,7 @@ describe("agent MCP bundle", () => {
     expect(record.result?.content).toHaveLength(2);
     expect(record.result?.content?.[0].text.startsWith("# ")).toBe(true);
     expect(record.result?.content?.[1].text).toContain("did not affect the difference");
+    expect(record.result?.content?.[1].text).toMatch(/Part 1 of \d/);
   });
 
   it("returns errors to the assistant instead of ignoring input", async () => {

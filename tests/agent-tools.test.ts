@@ -14,6 +14,14 @@ function keysOf(value: unknown): string[] {
   return Object.entries(value).flatMap(([key, child]) => [key, ...keysOf(child)]);
 }
 
+function fullRecord(input: object): string {
+  const first = decisionRecord(input);
+  const rest = Array.from({ length: first.parts - 1 }, (_, index) =>
+    decisionRecord({ ...input, part: index + 2 }).markdown
+  );
+  return [first.markdown, ...rest].join("");
+}
+
 function steps(scenarioId: string) {
   const detail = listScenarios({ scenarioId });
   if (!("alternatives" in detail)) throw new Error("expected scenario detail");
@@ -50,9 +58,28 @@ describe("agent tools", () => {
   });
 
   it("returns the same Markdown report as the site export", () => {
-    expect(decisionRecord({ scenarioId: PRIVATE, lang: "en" }).markdown).toBe(
+    expect(fullRecord({ scenarioId: PRIVATE, lang: "en" })).toBe(
       buildResearchMarkdown(buildDecisionRecordV2(createScenarioDraft(PRIVATE)), "en")
     );
+  });
+
+  it.each(SCENARIO_V2_IDS)("splits the %s record into parts hosts do not cut", (scenarioId) => {
+    for (const lang of ["pl", "en"] as const) {
+      const { parts } = decisionRecord({ scenarioId, lang });
+      for (let part = 1; part <= parts; part += 1) {
+        const { markdown } = decisionRecord({ scenarioId, lang, part });
+        expect(Buffer.byteLength(markdown)).toBeLessThanOrEqual(30_000);
+        expect(markdown.endsWith("\n") || part === parts).toBe(true);
+      }
+      expect(fullRecord({ scenarioId, lang })).toBe(
+        buildResearchMarkdown(buildDecisionRecordV2(createScenarioDraft(scenarioId)), lang)
+      );
+    }
+  });
+
+  it("refuses a part that does not exist, and part on compare", () => {
+    expect(() => decisionRecord({ scenarioId: PRIVATE, part: 99 })).toThrow(/part 99/);
+    expect(() => compare({ scenarioId: PRIVATE, part: 1 })).toThrow(/part/);
   });
 
   it("warns that contract value alone does not move the difference", () => {
@@ -87,7 +114,7 @@ describe("agent tools", () => {
       `steps.formalSequential.${step.id}.activeDays`,
     ]);
     expect(
-      decisionRecord({ scenarioId: PRIVATE, lang: "en", dailyCostOfInaction: 2_000 }).markdown
+      fullRecord({ scenarioId: PRIVATE, lang: "en", dailyCostOfInaction: 2_000 })
     ).toMatch(/Daily cost of delay.*User-supplied input/);
   });
 

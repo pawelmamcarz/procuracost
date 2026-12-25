@@ -39011,12 +39011,14 @@ var modelAssumptionsEn = {
 var agentToolPl = {
   interpretation: "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków, których nie ma w userInputs, pochodzą ze scenariusza. Żadne czasy ani pracochłonność nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
   contractValueWithoutStress: "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress).",
-  unchangedResult: (paths) => `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`
+  unchangedResult: (paths) => `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`,
+  recordPart: (part, parts) => `Część ${part} z ${parts}. Pobierz wszystkie części (argument part) i połącz je po kolei.`
 };
 var agentToolEn = {
   interpretation: "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort not listed in userInputs come from the scenario. No duration or effort scales with the contract value. This is a cost comparison, not advice on which procedure to use.",
   contractValueWithoutStress: "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress).",
-  unchangedResult: (paths) => `With your other values unchanged, none of these changes the result on its own: ${paths}.`
+  unchangedResult: (paths) => `With your other values unchanged, none of these changes the result on its own: ${paths}.`,
+  recordPart: (part, parts) => `Part ${part} of ${parts}. Fetch every part (the part argument) and join them in order.`
 };
 var agentToolT = { pl: agentToolPl, en: agentToolEn };
 
@@ -42123,7 +42125,7 @@ var runSchema = external_exports.strictObject({
   scenarioId: external_exports.string().describe("A registered scenario id from list_scenarios"),
   lang,
   contractValue: range.optional().describe("Contract value in PLN"),
-  dailyCostOfInaction: range.optional().describe("PLN per day of delay"),
+  dailyCostOfInaction: range.optional().describe("PLN per calendar day of delay"),
   roleHourlyRates: external_exports.record(external_exports.string(), range).optional().describe("PLN per hour, keyed by role id"),
   competitionStress: alternative.optional().describe(
     "The alternative assumed to face weaker competition. Set only if the user declares it"
@@ -42139,6 +42141,10 @@ var runSchema = external_exports.strictObject({
     })
   ).optional().describe("Edits to unlocked steps. Legal waits cannot be edited")
 });
+var recordSchema = runSchema.extend({
+  part: external_exports.number().int().min(1).default(1).describe("Which part of a long record to return")
+});
+var RECORD_PART_BYTES = 3e4;
 function userValue(input2, field) {
   const numbers = typeof input2 === "number" ? { low: input2, central: input2, high: input2 } : input2;
   const value = {
@@ -42372,10 +42378,24 @@ function compare(raw) {
     interpretation: copy.interpretation
   };
 }
+function splitByLines(text2, maxBytes) {
+  const parts = [""];
+  for (const line of text2.split(/(?<=\n)/)) {
+    const last = parts.length - 1;
+    if (parts[last] && Buffer.byteLength(parts[last] + line) > maxBytes) parts.push(line);
+    else parts[last] += line;
+  }
+  return parts;
+}
 function decisionRecord(raw) {
-  const input2 = runSchema.parse(raw);
-  const { record: record2, warnings } = run(input2);
-  return { markdown: buildResearchMarkdown(record2, input2.lang), warnings };
+  const { part, ...rest } = recordSchema.parse(raw);
+  const { record: record2, warnings } = run(rest);
+  const parts = splitByLines(buildResearchMarkdown(record2, rest.lang), RECORD_PART_BYTES);
+  if (part > parts.length) {
+    throw new Error(`There is no part ${part}: this record has ${parts.length}`);
+  }
+  const notes = parts.length > 1 ? [agentToolT[rest.lang].recordPart(part, parts.length), ...warnings] : warnings;
+  return { markdown: parts[part - 1], parts: parts.length, warnings, notes };
 }
 
 // agent/src/server.ts
@@ -42409,13 +42429,13 @@ serveStdio(() => {
   server.registerTool(
     "decision_record",
     {
-      description: "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long; call it when the user asks for the record or a report. A second block, if present, holds warnings to relay.",
-      inputSchema: runSchema,
+      description: "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long records come in parts: a second block says how many and holds warnings. Fetch every part and join them in order. Call it when the user asks for the record or a report.",
+      inputSchema: recordSchema,
       annotations
     },
     async (input2) => {
-      const { markdown, warnings } = decisionRecord(input2);
-      return text(markdown, ...warnings.length ? [warnings.join("\n")] : []);
+      const { markdown, notes } = decisionRecord(input2);
+      return text(markdown, ...notes.length ? [notes.join("\n")] : []);
     }
   );
   return server;

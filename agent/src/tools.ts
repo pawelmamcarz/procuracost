@@ -45,7 +45,7 @@ export const runSchema = z.strictObject({
   scenarioId: z.string().describe("A registered scenario id from list_scenarios"),
   lang,
   contractValue: range.optional().describe("Contract value in PLN"),
-  dailyCostOfInaction: range.optional().describe("PLN per day of delay"),
+  dailyCostOfInaction: range.optional().describe("PLN per calendar day of delay"),
   roleHourlyRates: z
     .record(z.string(), range)
     .optional()
@@ -69,6 +69,18 @@ export const runSchema = z.strictObject({
     .optional()
     .describe("Edits to unlocked steps. Legal waits cannot be edited"),
 });
+
+export const recordSchema = runSchema.extend({
+  part: z
+    .number()
+    .int()
+    .min(1)
+    .default(1)
+    .describe("Which part of a long record to return"),
+});
+
+// Codex cuts tool output above about 40,000 bytes.
+const RECORD_PART_BYTES = 30_000;
 
 type RangeInput = z.infer<typeof range>;
 type RunInput = z.infer<typeof runSchema>;
@@ -348,8 +360,26 @@ export function compare(raw: unknown) {
   };
 }
 
-export function decisionRecord(raw: unknown): { markdown: string; warnings: string[] } {
-  const input = runSchema.parse(raw);
-  const { record, warnings } = run(input);
-  return { markdown: buildResearchMarkdown(record, input.lang), warnings };
+function splitByLines(text: string, maxBytes: number): string[] {
+  const parts = [""];
+  for (const line of text.split(/(?<=\n)/)) {
+    const last = parts.length - 1;
+    if (parts[last] && Buffer.byteLength(parts[last] + line) > maxBytes) parts.push(line);
+    else parts[last] += line;
+  }
+  return parts;
+}
+
+export function decisionRecord(raw: unknown) {
+  const { part, ...rest } = recordSchema.parse(raw);
+  const { record, warnings } = run(rest);
+  const parts = splitByLines(buildResearchMarkdown(record, rest.lang), RECORD_PART_BYTES);
+  if (part > parts.length) {
+    throw new Error(`There is no part ${part}: this record has ${parts.length}`);
+  }
+  const notes =
+    parts.length > 1
+      ? [agentToolT[rest.lang].recordPart(part, parts.length), ...warnings]
+      : warnings;
+  return { markdown: parts[part - 1], parts: parts.length, warnings, notes };
 }

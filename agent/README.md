@@ -5,6 +5,10 @@ Code, Codex, Grok Build or any MCP client. The server is one JavaScript file
 that runs on your computer. It needs Node 20 or later, makes no network calls
 and needs no `npm install`.
 
+The skill tells the assistant not to pick a winner or a procedure. That is an
+instruction, not a guarantee: the tools never name one, but check what the
+assistant adds in its own words.
+
 The assistant you use still receives what you type and what the tool returns.
 Do not paste figures you may not share with its provider.
 
@@ -14,7 +18,7 @@ Do not paste figures you may not share with its provider.
 |---|---|
 | `list_scenarios` | The ten registered scenarios, or one with its step and role identifiers |
 | `compare` | Both workflow designs, the difference with its envelope, drivers and warnings |
-| `decision_record` | The full Markdown record, as the web calculator exports it |
+| `decision_record` | The full Markdown record, as the web calculator exports it, in parts when long |
 
 ## Claude Code
 
@@ -83,7 +87,8 @@ Update with `git -C ~/procuracost pull`.
   change the initiation date or set amendment costs. Use the
   [web calculator](https://www.procuracost.com/calculator) to edit process maps.
 - The contract value affects the difference only with a declared competition
-  stress.
+  stress. You choose the side; the stress rates themselves are fixed.
+- Day figures in the model are calendar days.
 - The output is a cost comparison, not legal advice or a choice of procedure.
 
 ## Developing

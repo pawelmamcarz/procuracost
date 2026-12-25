@@ -29,6 +29,14 @@ describe("agent skill and plugin", () => {
     expect(Object.keys(listScenariosSchema.shape)).toContain("scenarioId");
   });
 
+  it("keeps the rules that headless runs showed were needed", () => {
+    const flat = skill.replace(/\s+/g, " ");
+    expect(flat).toContain("demands one answer");
+    expect(flat).toContain("without calling `compare`");
+    expect(flat).toContain("calendar day");
+    expect(flat).toContain("every part");
+  });
+
   it("points its manifests at files that exist", () => {
     const marketplace = JSON.parse(read(".claude-plugin/marketplace.json"));
     expect(marketplace.plugins[0].source).toBe("./agent");
