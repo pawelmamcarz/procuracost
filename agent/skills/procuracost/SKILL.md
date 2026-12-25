@@ -36,7 +36,8 @@ the user's language and pass `lang` (`pl` or `en`).
      difference only when the user declares that one alternative faces weaker
      competition. Never set `competitionStress` yourself.
    A value can be one number or `{ low, central, high }`. Ask for a range when
-   the user is unsure.
+   the user is unsure. A range needs all three numbers: if the user gives only
+   low and high, ask for the central value. Do not pick one for them.
 3. Call `compare`. The difference is formal sequential minus adaptive compliant.
 4. Report:
    - both alternatives: elapsed days and total cost,
@@ -46,4 +47,5 @@ the user's language and pass `lang` (`pl` or `en`).
      assumptions,
    - every entry in `warnings`, and what is `notMonetised`.
 5. When the user wants a report, call `decision_record` with the same inputs and
-   give them the Markdown unchanged, saved to a file if they ask.
+   give them the Markdown unchanged, saved to a file if they ask. If a second
+   block of warnings comes with it, tell them.

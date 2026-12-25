@@ -19553,7 +19553,7 @@ function visit(schema, fnOrHandlers) {
     return h ? h(node2, rewritten) : node2;
   };
   const cache = /* @__PURE__ */ new Map();
-  function run(s) {
+  function run2(s) {
     const cached2 = cache.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
@@ -19579,21 +19579,21 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newShape = {};
         for (const k of keys) {
-          const mapped = run(oldShape[k]);
+          const mapped = run2(oldShape[k]);
           if (mapped !== oldShape[k])
             changed = true;
           newShape[k] = mapped;
         }
         let newCatchall = def.catchall;
         if (def.catchall) {
-          newCatchall = run(def.catchall);
+          newCatchall = run2(def.catchall);
           if (newCatchall !== def.catchall)
             changed = true;
         }
         return changed ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
       }
       case "array": {
-        const mapped = run(def.element);
+        const mapped = run2(def.element);
         return mapped === def.element ? s : clone(s, { ...def, element: mapped });
       }
       case "tuple": {
@@ -19601,14 +19601,14 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newItems = [];
         for (const item of oldItems) {
-          const mapped = run(item);
+          const mapped = run2(item);
           if (mapped !== item)
             changed = true;
           newItems.push(mapped);
         }
         let newRest = def.rest;
         if (def.rest) {
-          newRest = run(def.rest);
+          newRest = run2(def.rest);
           if (newRest !== def.rest)
             changed = true;
         }
@@ -19616,12 +19616,12 @@ function visit(schema, fnOrHandlers) {
       }
       case "record":
       case "map": {
-        const newKey = run(def.keyType);
-        const newVal = run(def.valueType);
+        const newKey = run2(def.keyType);
+        const newVal = run2(def.valueType);
         return newKey === def.keyType && newVal === def.valueType ? s : clone(s, { ...def, keyType: newKey, valueType: newVal });
       }
       case "set": {
-        const newVal = run(def.valueType);
+        const newVal = run2(def.valueType);
         return newVal === def.valueType ? s : clone(s, { ...def, valueType: newVal });
       }
       case "union": {
@@ -19629,7 +19629,7 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newOptions = [];
         for (const opt of oldOptions) {
-          const mapped = run(opt);
+          const mapped = run2(opt);
           if (mapped !== opt)
             changed = true;
           newOptions.push(mapped);
@@ -19637,8 +19637,8 @@ function visit(schema, fnOrHandlers) {
         return changed ? clone(s, { ...def, options: newOptions }) : s;
       }
       case "intersection": {
-        const newLeft = run(def.left);
-        const newRight = run(def.right);
+        const newLeft = run2(def.left);
+        const newRight = run2(def.right);
         return newLeft === def.left && newRight === def.right ? s : clone(s, { ...def, left: newLeft, right: newRight });
       }
       case "optional":
@@ -19650,23 +19650,23 @@ function visit(schema, fnOrHandlers) {
       case "nonoptional":
       case "promise":
       case "success": {
-        const newInner = run(def.innerType);
+        const newInner = run2(def.innerType);
         return newInner === def.innerType ? s : clone(s, { ...def, innerType: newInner });
       }
       case "pipe": {
-        const newIn = run(def.in);
-        const newOut = run(def.out);
+        const newIn = run2(def.in);
+        const newOut = run2(def.out);
         return newIn === def.in && newOut === def.out ? s : clone(s, { ...def, in: newIn, out: newOut });
       }
       case "function": {
-        const newInput = run(def.input);
-        const newOutput = run(def.output);
+        const newInput = run2(def.input);
+        const newOutput = run2(def.output);
         return newInput === def.input && newOutput === def.output ? s : clone(s, { ...def, input: newInput, output: newOutput });
       }
       case "lazy": {
         const original = def.getter;
         const { _cachedInner, ...rest } = def;
-        return clone(s, { ...rest, getter: () => run(original()) });
+        return clone(s, { ...rest, getter: () => run2(original()) });
       }
       // A leaf by choice: `parts` are regex fragments, not data positions.
       case "template_literal":
@@ -19697,7 +19697,7 @@ function visit(schema, fnOrHandlers) {
       }
     }
   }
-  return run(schema);
+  return run2(schema);
 }
 
 // node_modules/zod/v4/classic/deep-partial.js
@@ -24922,11 +24922,11 @@ function guardScope(scope, report) {
       if (runError === void 0) report(/* @__PURE__ */ new Error("Instrumentation failed: scope.run() did not call fn"));
       return fn();
     },
-    end(outcome) {
+    end(outcome2) {
       if (settled) return;
       settled = true;
       try {
-        scope.end(outcome);
+        scope.end(outcome2);
       } catch (error62) {
         report(asInstrumentationError(error62));
       }
@@ -24999,9 +24999,9 @@ function codecResultValidator(codec2, method) {
     version: 1,
     vendor: "mcp-wire-codec",
     validate(value) {
-      const outcome = codec2.validateResult(method, value);
-      if (outcome.ok) return { value: outcome.value };
-      return { issues: [{ message: outcome.reason === "invalid" ? outcome.message : `not-in-era: ${method}` }] };
+      const outcome2 = codec2.validateResult(method, value);
+      if (outcome2.ok) return { value: outcome2.value };
+      return { issues: [{ message: outcome2.reason === "invalid" ? outcome2.message : `not-in-era: ${method}` }] };
     }
   } };
 }
@@ -25609,10 +25609,10 @@ var Protocol = class {
       }
       const { message: outbound, scope } = this._startOutbound(this._envelopeOutbound(jsonrpcRequest));
       let responseReceived = false;
-      const cancel = (reason, outcome) => {
+      const cancel = (reason, outcome2) => {
         if (responseReceived) return;
         this._progressHandlers.delete(messageId);
-        scope?.end({ type: outcome });
+        scope?.end({ type: outcome2 });
         if (requestAbort === void 0) {
           if (request.method !== "initialize") this._sendNotificationMessage(this._envelopeOutbound({
             jsonrpc: "2.0",
@@ -25857,13 +25857,13 @@ var Protocol = class {
       if (!isSpecRequestMethod(method)) throw new TypeError(`'${method}' is not a spec request method; pass schemas as the second argument to setRequestHandler().`);
       stored = (request, ctx) => {
         const dispatchCodec = this._negotiatedWireCodec();
-        let outcome = dispatchCodec.validateRequest(method, request);
-        if (!outcome.ok && outcome.reason === "not-in-era") outcome = dispatchCodec.validateInputRequest(method, request);
-        if (!outcome.ok) {
-          if (outcome.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
-          throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${outcome.message}`);
+        let outcome2 = dispatchCodec.validateRequest(method, request);
+        if (!outcome2.ok && outcome2.reason === "not-in-era") outcome2 = dispatchCodec.validateInputRequest(method, request);
+        if (!outcome2.ok) {
+          if (outcome2.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${outcome2.message}`);
         }
-        return Promise.resolve(schemasOrHandler(outcome.value, ctx));
+        return Promise.resolve(schemasOrHandler(outcome2.value, ctx));
       };
     } else if (maybeHandler) stored = async (request, ctx) => {
       const parsed = await validateStandardSchema(schemasOrHandler.params, { ...request.params });
@@ -26036,12 +26036,12 @@ var Protocol = class {
     if (typeof schemasOrHandler === "function") {
       if (!isSpecNotificationMethod(method)) throw new TypeError(`'${method}' is not a spec notification method; pass schemas as the second argument to setNotificationHandler().`);
       this._notificationHandlers.set(method, (notification, codec2) => {
-        const outcome = codec2.validateNotification(method, notification);
-        if (!outcome.ok) {
-          if (outcome.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
-          throw new Error(outcome.message);
+        const outcome2 = codec2.validateNotification(method, notification);
+        if (!outcome2.ok) {
+          if (outcome2.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+          throw new Error(outcome2.message);
         }
-        return Promise.resolve(schemasOrHandler(outcome.value));
+        return Promise.resolve(schemasOrHandler(outcome2.value));
       });
       return;
     }
@@ -26261,17 +26261,17 @@ function openTelemetryInstrumentation(scopeName) {
     return durations[side];
   };
   const extract = (ctx, carrier) => propagation.extract(ctx, carrier, metaGetter);
-  const finish = (span, side, method, target, metricAttributes, outcome, started) => {
+  const finish = (span, side, method, target, metricAttributes, outcome2, started) => {
     let errorType;
-    switch (outcome.type) {
+    switch (outcome2.type) {
       case "result":
-        if (method === "tools/call" && outcome.result.isError === true) {
+        if (method === "tools/call" && outcome2.result.isError === true) {
           errorType = "tool_error";
           span.setStatus({ code: SpanStatusCode.ERROR });
         }
         break;
       case "error": {
-        const { code, message } = outcome.error;
+        const { code, message } = outcome2.error;
         span.setAttribute("rpc.response.status_code", String(code));
         const metricCode = side === "client" && !isReservedErrorCode(code) ? "_OTHER" : String(code);
         metricAttributes["rpc.response.status_code"] = metricCode;
@@ -26282,13 +26282,13 @@ function openTelemetryInstrumentation(scopeName) {
             code: SpanStatusCode.ERROR,
             message
           });
-          if (side === "server" && isUnexpectedException(outcome.cause)) span.recordException(outcome.cause);
+          if (side === "server" && isUnexpectedException(outcome2.cause)) span.recordException(outcome2.cause);
         }
         break;
       }
       case "timeout":
       case "cancelled":
-        errorType = outcome.type;
+        errorType = outcome2.type;
         span.setStatus({ code: SpanStatusCode.ERROR });
         break;
       case "closed":
@@ -26296,10 +26296,10 @@ function openTelemetryInstrumentation(scopeName) {
         span.setStatus({ code: SpanStatusCode.ERROR });
         break;
       case "failed":
-        errorType = errorTypeOf(outcome.error);
+        errorType = errorTypeOf(outcome2.error);
         span.setStatus({
           code: SpanStatusCode.ERROR,
-          ...outcome.error instanceof Error && { message: outcome.error.message }
+          ...outcome2.error instanceof Error && { message: outcome2.error.message }
         });
         break;
       case "delivered":
@@ -26309,7 +26309,7 @@ function openTelemetryInstrumentation(scopeName) {
       span.setAttribute("error.type", errorType);
       metricAttributes["error.type"] ??= errorType;
     }
-    if (side === "server" && target !== void 0 && !recognisedTarget(outcome)) {
+    if (side === "server" && target !== void 0 && !recognisedTarget(outcome2)) {
       span.updateName(method);
       delete metricAttributes["gen_ai.tool.name"];
       delete metricAttributes["gen_ai.prompt.name"];
@@ -26335,7 +26335,7 @@ function openTelemetryInstrumentation(scopeName) {
       const started = performance.now();
       return {
         run: (fn) => context.with(spanContext, fn),
-        end: (outcome) => finish(span, "client", operation.method, target, metricAttributes, outcome, started)
+        end: (outcome2) => finish(span, "client", operation.method, target, metricAttributes, outcome2, started)
       };
     },
     receive(operation) {
@@ -26362,7 +26362,7 @@ function openTelemetryInstrumentation(scopeName) {
       const started = performance.now();
       return {
         run: (fn) => context.with(spanContext, fn),
-        end: (outcome) => finish(span, "server", method, target, metricAttributes, outcome, started)
+        end: (outcome2) => finish(span, "server", method, target, metricAttributes, outcome2, started)
       };
     }
   };
@@ -26399,8 +26399,8 @@ function pickMetricAttributes(attributes) {
   for (const key of METRIC_ATTRIBUTES) if (attributes[key] !== void 0) picked[key] = attributes[key];
   return picked;
 }
-function recognisedTarget(outcome) {
-  return outcome.type === "result" || outcome.type === "error" && outcome.cause !== void 0 && outcome.error.code !== INVALID_PARAMS2;
+function recognisedTarget(outcome2) {
+  return outcome2.type === "result" || outcome2.type === "error" && outcome2.cause !== void 0 && outcome2.error.code !== INVALID_PARAMS2;
 }
 function isReservedErrorCode(code) {
   return Number.isInteger(code) && code >= -32768 && code <= -32e3;
@@ -34904,9 +34904,9 @@ var Server = class extends Protocol {
       method: "sampling/createMessage",
       params
     }, options);
-    const outcome = this._wireCodec().samplingResultVariant(hasTools, wide);
-    if (!outcome.ok) throw new SdkError(SdkErrorCode.InvalidResult, `Invalid sampling/createMessage result: ${outcome.reason === "invalid" ? outcome.message : outcome.reason}`);
-    return outcome.value;
+    const outcome2 = this._wireCodec().samplingResultVariant(hasTools, wide);
+    if (!outcome2.ok) throw new SdkError(SdkErrorCode.InvalidResult, `Invalid sampling/createMessage result: ${outcome2.reason === "invalid" ? outcome2.message : outcome2.reason}`);
+    return outcome2.value;
   }
   /**
   * Creates an elicitation request for the given parameters.
@@ -35761,8 +35761,8 @@ function stampSubscriptionId(notification, subscriptionId) {
   };
 }
 function parseListenFilter(message) {
-  const outcome = codecForVersion(MODERN_WIRE_REVISION).validateRequest("subscriptions/listen", message);
-  return outcome.ok ? outcome.value.params?.notifications : void 0;
+  const outcome2 = codecForVersion(MODERN_WIRE_REVISION).validateRequest("subscriptions/listen", message);
+  return outcome2.ok ? outcome2.value.params?.notifications : void 0;
 }
 var CHANGE_NOTIFICATION_METHODS = /* @__PURE__ */ new Set([
   "notifications/tools/list_changed",
@@ -39009,12 +39009,14 @@ var modelAssumptionsEn = {
   bypassReason: modelV2En.reasons.bypassNotMonetized
 };
 var agentToolPl = {
-  interpretation: "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków pochodzą ze scenariusza i nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
-  contractValueWithoutStress: "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress)."
+  interpretation: "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków, których nie ma w userInputs, pochodzą ze scenariusza. Żadne czasy ani pracochłonność nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
+  contractValueWithoutStress: "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress).",
+  unchangedResult: (paths) => `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`
 };
 var agentToolEn = {
-  interpretation: "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort come from the scenario and do not scale with the contract value. This is a cost comparison, not advice on which procedure to use.",
-  contractValueWithoutStress: "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress)."
+  interpretation: "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort not listed in userInputs come from the scenario. No duration or effort scales with the contract value. This is a cost comparison, not advice on which procedure to use.",
+  contractValueWithoutStress: "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress).",
+  unchangedResult: (paths) => `With your other values unchanged, none of these changes the result on its own: ${paths}.`
 };
 var agentToolT = { pl: agentToolPl, en: agentToolEn };
 
@@ -42107,10 +42109,10 @@ function buildResearchMarkdown(record2, locale) {
 
 // agent/src/tools.ts
 var ALTERNATIVE_IDS5 = ["formalSequential", "adaptiveCompliant"];
-var range = external_exports.union([
-  external_exports.number(),
-  external_exports.strictObject({ low: external_exports.number(), central: external_exports.number(), high: external_exports.number() })
-]).describe("A number, or { low, central, high } with low <= central <= high");
+var range = external_exports.union(
+  [external_exports.number(), external_exports.strictObject({ low: external_exports.number(), central: external_exports.number(), high: external_exports.number() })],
+  { error: "Expected a number, or { low, central, high } with all three numbers" }
+).describe("A number, or { low, central, high } with low <= central <= high");
 var lang = external_exports.enum(["pl", "en"]).default("pl").describe("Output language");
 var alternative = external_exports.enum(ALTERNATIVE_IDS5);
 var listScenariosSchema = external_exports.strictObject({
@@ -42161,35 +42163,43 @@ function assertRole(draft, roleId) {
     throw new Error(`Unknown role "${roleId}". Valid: ${roles.join(", ")}`);
   }
 }
-function applyInput(input2) {
-  const draft = createScenarioDraft(scenarioId(input2.scenarioId));
-  const userInputs = [];
+function userEdits(input2, base) {
+  const edits = [];
+  const add = (path, apply) => edits.push({ path, apply });
   if (input2.contractValue !== void 0) {
-    draft.economicAssumptions.contractValue = userValue(input2.contractValue, "contractValue");
-    userInputs.push("contractValue");
+    const value = userValue(input2.contractValue, "contractValue");
+    add("contractValue", (draft) => {
+      draft.economicAssumptions.contractValue = value;
+    });
   }
   if (input2.dailyCostOfInaction !== void 0) {
     const value = userValue(input2.dailyCostOfInaction, "dailyCostOfInaction");
-    draft.economicAssumptions.dailyCostOfInaction = value;
-    draft.dailyCostOfInaction = structuredClone(value);
-    userInputs.push("dailyCostOfInaction");
+    add("dailyCostOfInaction", (draft) => {
+      draft.economicAssumptions.dailyCostOfInaction = value;
+      draft.dailyCostOfInaction = structuredClone(value);
+    });
   }
   for (const [roleId, rate] of Object.entries(input2.roleHourlyRates ?? {})) {
-    assertRole(draft, roleId);
-    draft.roleHourlyRates[roleId] = userValue(rate, `roleHourlyRates.${roleId}`);
-    userInputs.push(`roleHourlyRates.${roleId}`);
+    assertRole(base, roleId);
+    const path = `roleHourlyRates.${roleId}`;
+    const value = userValue(rate, path);
+    add(path, (draft) => {
+      draft.roleHourlyRates[roleId] = value;
+    });
   }
-  if (input2.competitionStress !== void 0) {
-    draft.economicAssumptions = selectCompetitionDisadvantagedAlternative(
-      draft.economicAssumptions,
-      input2.competitionStress
-    );
-    userInputs.push("competitionStress");
+  const stress = input2.competitionStress;
+  if (stress !== void 0) {
+    add("competitionStress", (draft) => {
+      draft.economicAssumptions = selectCompetitionDisadvantagedAlternative(
+        draft.economicAssumptions,
+        stress
+      );
+    });
   }
   const edited = /* @__PURE__ */ new Set();
   for (const edit of input2.steps ?? []) {
     const { alternative: side, stepId, roleHours, ...values } = edit;
-    const steps = draft.alternatives[side].workflowDesign.steps;
+    const steps = base.alternatives[side].workflowDesign.steps;
     const step = steps.find(({ id }) => id === stepId);
     if (!step) {
       throw new Error(
@@ -42203,24 +42213,57 @@ function applyInput(input2) {
       throw new Error(`Step "${stepId}" is listed more than once`);
     }
     edited.add(`${side}/${stepId}`);
+    const target = (draft) => draft.alternatives[side].workflowDesign.steps.find(({ id }) => id === stepId);
     const changes = Object.entries(values).filter(([, value]) => value !== void 0);
     const roles = Object.entries(roleHours ?? {});
     if (changes.length === 0 && roles.length === 0) {
       throw new Error(`Step "${stepId}" has nothing to change`);
     }
-    for (const [field, value] of changes) {
-      const path = `steps.${stepId}.${field}`;
-      step[field] = userValue(value, path);
-      userInputs.push(path);
+    for (const [field, raw] of changes) {
+      const path = `steps.${side}.${stepId}.${field}`;
+      const value = userValue(raw, path);
+      add(path, (draft) => {
+        target(draft)[field] = value;
+      });
     }
     for (const [roleId, hours] of roles) {
-      assertRole(draft, roleId);
-      const path = `steps.${stepId}.roleHours.${roleId}`;
-      step.roleHours[roleId] = userValue(hours, path);
-      userInputs.push(path);
+      assertRole(base, roleId);
+      const path = `steps.${side}.${stepId}.roleHours.${roleId}`;
+      const value = userValue(hours, path);
+      add(path, (draft) => {
+        target(draft).roleHours[roleId] = value;
+      });
     }
   }
-  return { draft, userInputs };
+  return edits;
+}
+function recordWith(id, edits) {
+  const draft = createScenarioDraft(id);
+  for (const edit of edits) edit.apply(draft);
+  return buildDecisionRecordV2(draft);
+}
+function outcome({ alternatives, comparison }) {
+  return JSON.stringify([
+    comparison,
+    alternatives.formalSequential.result,
+    alternatives.adaptiveCompliant.result
+  ]);
+}
+function run(input2) {
+  const id = scenarioId(input2.scenarioId);
+  const edits = userEdits(input2, createScenarioDraft(id));
+  const record2 = recordWith(id, edits);
+  const copy = agentToolT[input2.lang];
+  const warnings = [];
+  const explained = /* @__PURE__ */ new Set();
+  if (input2.contractValue !== void 0 && !record2.assumptions.pathCompetitionDiffers) {
+    warnings.push(copy.contractValueWithoutStress);
+    explained.add("contractValue");
+  }
+  const result = outcome(record2);
+  const inert = edits.filter(({ path }) => !explained.has(path)).filter((edit) => outcome(recordWith(id, edits.filter((other) => other !== edit))) === result).map(({ path }) => path);
+  if (inert.length > 0) warnings.push(copy.unchangedResult(inert.join(", ")));
+  return { record: record2, warnings, userInputs: edits.map(({ path }) => path) };
 }
 function scenarioText(id, language) {
   return modelV2T[language].scenarios[id];
@@ -42282,16 +42325,12 @@ function listScenarios(raw) {
 }
 function compare(raw) {
   const input2 = runSchema.parse(raw);
-  const { draft, userInputs } = applyInput(input2);
-  const record2 = buildDecisionRecordV2(draft);
+  const { record: record2, warnings, userInputs } = run(input2);
   const copy = agentToolT[input2.lang];
   const exportCopy = researchExportV2T[input2.lang];
   const driverLabels = exportCopy.drivers;
   const { low, high } = record2.comparison.deltaCostOuterEnvelope;
-  const warnings = [];
-  if (input2.contractValue !== void 0 && !record2.assumptions.pathCompetitionDiffers) {
-    warnings.push(copy.contractValueWithoutStress);
-  }
+  const axis = (id) => record2.axes.find((entry) => entry.id === id)?.value;
   const alternativeResult = (side) => ({
     label: exportCopy.alternatives[side],
     elapsedDays: record2.alternatives[side].result.elapsedDays,
@@ -42303,9 +42342,9 @@ function compare(raw) {
     scenario: {
       id: record2.metadata.scenarioId,
       name: scenarioText(record2.metadata.scenarioId, input2.lang).name,
-      initiatedOn: draft.context.initiatedOn,
-      boundaryId: draft.context.boundaryId,
-      procedureFamilyId: draft.context.procedureFamilyId
+      initiatedOn: axis("initiatedOn"),
+      boundaryId: axis("legalGovernanceBoundary"),
+      procedureFamilyId: axis("procedureFamily")
     },
     userInputs,
     warnings,
@@ -42335,12 +42374,14 @@ function compare(raw) {
 }
 function decisionRecord(raw) {
   const input2 = runSchema.parse(raw);
-  const { draft } = applyInput(input2);
-  return buildResearchMarkdown(buildDecisionRecordV2(draft), input2.lang);
+  const { record: record2, warnings } = run(input2);
+  return { markdown: buildResearchMarkdown(record2, input2.lang), warnings };
 }
 
 // agent/src/server.ts
-var text = (value) => ({ content: [{ type: "text", text: value }] });
+var text = (...values) => ({
+  content: values.map((value) => ({ type: "text", text: value }))
+});
 var annotations = { readOnlyHint: true, openWorldHint: false };
 serveStdio(() => {
   const server = new McpServer({
@@ -42368,11 +42409,14 @@ serveStdio(() => {
   server.registerTool(
     "decision_record",
     {
-      description: "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long; call it when the user asks for the record or a report.",
+      description: "Full auditable Markdown record for the same inputs as compare: assumptions, evidence, legal provenance and what is not monetised. Long; call it when the user asks for the record or a report. A second block, if present, holds warnings to relay.",
       inputSchema: runSchema,
       annotations
     },
-    async (input2) => text(decisionRecord(input2))
+    async (input2) => {
+      const { markdown, warnings } = decisionRecord(input2);
+      return text(markdown, ...warnings.length ? [warnings.join("\n")] : []);
+    }
   );
   return server;
 });

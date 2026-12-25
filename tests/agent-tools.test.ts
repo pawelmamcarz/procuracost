@@ -50,7 +50,7 @@ describe("agent tools", () => {
   });
 
   it("returns the same Markdown report as the site export", () => {
-    expect(decisionRecord({ scenarioId: PRIVATE, lang: "en" })).toBe(
+    expect(decisionRecord({ scenarioId: PRIVATE, lang: "en" }).markdown).toBe(
       buildResearchMarkdown(buildDecisionRecordV2(createScenarioDraft(PRIVATE)), "en")
     );
   });
@@ -84,11 +84,68 @@ describe("agent tools", () => {
     expect(result.userInputs).toEqual([
       "dailyCostOfInaction",
       "roleHourlyRates.buyer",
-      `steps.${step.id}.activeDays`,
+      `steps.formalSequential.${step.id}.activeDays`,
     ]);
     expect(
-      decisionRecord({ scenarioId: PRIVATE, lang: "en", dailyCostOfInaction: 2_000 })
+      decisionRecord({ scenarioId: PRIVATE, lang: "en", dailyCostOfInaction: 2_000 }).markdown
     ).toMatch(/Daily cost of delay.*User-supplied input/);
+  });
+
+  it("warns when a role rate or step edit changes nothing", () => {
+    const rates = compare({
+      scenarioId: "catalog_calloff_control",
+      lang: "en",
+      roleHourlyRates: { lawyer: 100_000, requestor: 1 },
+    });
+    expect(rates.warnings.join(" ")).toContain("roleHourlyRates.lawyer");
+    expect(rates.warnings.join(" ")).not.toContain("roleHourlyRates.requestor");
+  });
+
+  it("does not warn about values that do change the result", () => {
+    const result = compare({
+      scenarioId: PRIVATE,
+      dailyCostOfInaction: 2_000,
+      roleHourlyRates: { buyer: 500 },
+      contractValue: 400_000,
+      competitionStress: "adaptiveCompliant",
+    });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("says which side a shared step was edited on", () => {
+    const { formalSequential, adaptiveCompliant } = steps(PRIVATE);
+    const shared = formalSequential.find(
+      (step) => !step.locked && adaptiveCompliant.some(({ id }) => id === step.id)
+    )!;
+    const result = compare({
+      scenarioId: PRIVATE,
+      steps: [
+        { alternative: "formalSequential", stepId: shared.id, activeDays: 30 },
+        { alternative: "adaptiveCompliant", stepId: shared.id, activeDays: 30 },
+      ],
+    });
+    expect(result.userInputs).toEqual([
+      `steps.formalSequential.${shared.id}.activeDays`,
+      `steps.adaptiveCompliant.${shared.id}.activeDays`,
+    ]);
+  });
+
+  it("carries the same warnings with the full record", () => {
+    const input = { scenarioId: PRIVATE, lang: "en", contractValue: 999_999_999 } as const;
+    expect(decisionRecord(input).warnings).toEqual(compare(input).warnings);
+    expect(decisionRecord(input).warnings).toHaveLength(1);
+  });
+
+  it("says which three numbers a range needs", () => {
+    expect(() => compare({ scenarioId: PRIVATE, contractValue: { low: 1, high: 2 } })).toThrow(
+      /low, central, high/
+    );
+  });
+
+  it("does not claim edited step data came from the scenario", () => {
+    expect(compare({ scenarioId: PRIVATE, lang: "en" }).interpretation).toMatch(
+      /not listed in userInputs/
+    );
   });
 
   it("refuses a mistyped field instead of ignoring it", () => {

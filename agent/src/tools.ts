@@ -7,6 +7,8 @@ import {
   buildDecisionRecordV2,
   centralDelaySensitivity,
   centralDifferenceWithoutDelay,
+  type DecisionAxisId,
+  type DecisionRecordV2,
 } from "../../lib/model-v2/decision-record";
 import { MODEL_V2_METADATA, type AlternativeId } from "../../lib/model-v2/domain";
 import {
@@ -22,10 +24,10 @@ import { buildResearchMarkdown } from "../../lib/research-export";
 const ALTERNATIVE_IDS = ["formalSequential", "adaptiveCompliant"] as const;
 
 const range = z
-  .union([
-    z.number(),
-    z.strictObject({ low: z.number(), central: z.number(), high: z.number() }),
-  ])
+  .union(
+    [z.number(), z.strictObject({ low: z.number(), central: z.number(), high: z.number() })],
+    { error: "Expected a number, or { low, central, high } with all three numbers" }
+  )
   .describe("A number, or { low, central, high } with low <= central <= high");
 
 const lang = z.enum(["pl", "en"]).default("pl").describe("Output language");
@@ -99,37 +101,50 @@ function assertRole(draft: ScenarioDraft, roleId: string): void {
   }
 }
 
-function applyInput(input: RunInput): { draft: ScenarioDraft; userInputs: string[] } {
-  const draft = createScenarioDraft(scenarioId(input.scenarioId));
-  const userInputs: string[] = [];
+interface Edit {
+  path: string;
+  apply: (draft: ScenarioDraft) => void;
+}
+
+function userEdits(input: RunInput, base: ScenarioDraft): Edit[] {
+  const edits: Edit[] = [];
+  const add = (path: string, apply: Edit["apply"]) => edits.push({ path, apply });
 
   if (input.contractValue !== undefined) {
-    draft.economicAssumptions.contractValue = userValue(input.contractValue, "contractValue");
-    userInputs.push("contractValue");
+    const value = userValue(input.contractValue, "contractValue");
+    add("contractValue", (draft) => {
+      draft.economicAssumptions.contractValue = value;
+    });
   }
   if (input.dailyCostOfInaction !== undefined) {
     const value = userValue(input.dailyCostOfInaction, "dailyCostOfInaction");
-    draft.economicAssumptions.dailyCostOfInaction = value;
-    draft.dailyCostOfInaction = structuredClone(value);
-    userInputs.push("dailyCostOfInaction");
+    add("dailyCostOfInaction", (draft) => {
+      draft.economicAssumptions.dailyCostOfInaction = value;
+      draft.dailyCostOfInaction = structuredClone(value);
+    });
   }
   for (const [roleId, rate] of Object.entries(input.roleHourlyRates ?? {})) {
-    assertRole(draft, roleId);
-    draft.roleHourlyRates[roleId] = userValue(rate, `roleHourlyRates.${roleId}`);
-    userInputs.push(`roleHourlyRates.${roleId}`);
+    assertRole(base, roleId);
+    const path = `roleHourlyRates.${roleId}`;
+    const value = userValue(rate, path);
+    add(path, (draft) => {
+      draft.roleHourlyRates[roleId] = value;
+    });
   }
-  if (input.competitionStress !== undefined) {
-    draft.economicAssumptions = selectCompetitionDisadvantagedAlternative(
-      draft.economicAssumptions,
-      input.competitionStress
-    );
-    userInputs.push("competitionStress");
+  const stress = input.competitionStress;
+  if (stress !== undefined) {
+    add("competitionStress", (draft) => {
+      draft.economicAssumptions = selectCompetitionDisadvantagedAlternative(
+        draft.economicAssumptions,
+        stress
+      );
+    });
   }
 
   const edited = new Set<string>();
   for (const edit of input.steps ?? []) {
     const { alternative: side, stepId, roleHours, ...values } = edit;
-    const steps = draft.alternatives[side].workflowDesign.steps;
+    const steps = base.alternatives[side].workflowDesign.steps;
     const step = steps.find(({ id }) => id === stepId);
     if (!step) {
       throw new Error(
@@ -143,26 +158,68 @@ function applyInput(input: RunInput): { draft: ScenarioDraft; userInputs: string
       throw new Error(`Step "${stepId}" is listed more than once`);
     }
     edited.add(`${side}/${stepId}`);
+    const target = (draft: ScenarioDraft) =>
+      draft.alternatives[side].workflowDesign.steps.find(({ id }) => id === stepId)!;
 
     const changes = Object.entries(values).filter(([, value]) => value !== undefined);
     const roles = Object.entries(roleHours ?? {});
     if (changes.length === 0 && roles.length === 0) {
       throw new Error(`Step "${stepId}" has nothing to change`);
     }
-    for (const [field, value] of changes) {
-      const path = `steps.${stepId}.${field}`;
-      step[field as keyof typeof values] = userValue(value as RangeInput, path);
-      userInputs.push(path);
+    for (const [field, raw] of changes) {
+      const path = `steps.${side}.${stepId}.${field}`;
+      const value = userValue(raw as RangeInput, path);
+      add(path, (draft) => {
+        target(draft)[field as keyof typeof values] = value;
+      });
     }
     for (const [roleId, hours] of roles) {
-      assertRole(draft, roleId);
-      const path = `steps.${stepId}.roleHours.${roleId}`;
-      step.roleHours[roleId] = userValue(hours, path);
-      userInputs.push(path);
+      assertRole(base, roleId);
+      const path = `steps.${side}.${stepId}.roleHours.${roleId}`;
+      const value = userValue(hours, path);
+      add(path, (draft) => {
+        target(draft).roleHours[roleId] = value;
+      });
     }
   }
 
-  return { draft, userInputs };
+  return edits;
+}
+
+function recordWith(id: ScenarioV2Id, edits: Edit[]): DecisionRecordV2 {
+  const draft = createScenarioDraft(id);
+  for (const edit of edits) edit.apply(draft);
+  return buildDecisionRecordV2(draft);
+}
+
+function outcome({ alternatives, comparison }: DecisionRecordV2): string {
+  return JSON.stringify([
+    comparison,
+    alternatives.formalSequential.result,
+    alternatives.adaptiveCompliant.result,
+  ]);
+}
+
+function run(input: RunInput) {
+  const id = scenarioId(input.scenarioId);
+  const edits = userEdits(input, createScenarioDraft(id));
+  const record = recordWith(id, edits);
+  const copy = agentToolT[input.lang];
+
+  const warnings: string[] = [];
+  const explained = new Set<string>();
+  if (input.contractValue !== undefined && !record.assumptions.pathCompetitionDiffers) {
+    warnings.push(copy.contractValueWithoutStress);
+    explained.add("contractValue");
+  }
+  const result = outcome(record);
+  const inert = edits
+    .filter(({ path }) => !explained.has(path))
+    .filter((edit) => outcome(recordWith(id, edits.filter((other) => other !== edit))) === result)
+    .map(({ path }) => path);
+  if (inert.length > 0) warnings.push(copy.unchangedResult(inert.join(", ")));
+
+  return { record, warnings, userInputs: edits.map(({ path }) => path) };
 }
 
 function scenarioText(id: ScenarioV2Id, language: Lang) {
@@ -239,17 +296,14 @@ export function listScenarios(
 
 export function compare(raw: unknown) {
   const input = runSchema.parse(raw);
-  const { draft, userInputs } = applyInput(input);
-  const record = buildDecisionRecordV2(draft);
+  const { record, warnings, userInputs } = run(input);
   const copy = agentToolT[input.lang];
   const exportCopy = researchExportV2T[input.lang];
   const driverLabels = exportCopy.drivers as Record<string, string>;
   const { low, high } = record.comparison.deltaCostOuterEnvelope;
 
-  const warnings: string[] = [];
-  if (input.contractValue !== undefined && !record.assumptions.pathCompetitionDiffers) {
-    warnings.push(copy.contractValueWithoutStress);
-  }
+  const axis = (id: DecisionAxisId) =>
+    record.axes.find((entry) => entry.id === id)?.value;
 
   const alternativeResult = (side: AlternativeId) => ({
     label: exportCopy.alternatives[side],
@@ -263,9 +317,9 @@ export function compare(raw: unknown) {
     scenario: {
       id: record.metadata.scenarioId,
       name: scenarioText(record.metadata.scenarioId, input.lang).name,
-      initiatedOn: draft.context.initiatedOn,
-      boundaryId: draft.context.boundaryId,
-      procedureFamilyId: draft.context.procedureFamilyId,
+      initiatedOn: axis("initiatedOn"),
+      boundaryId: axis("legalGovernanceBoundary"),
+      procedureFamilyId: axis("procedureFamily"),
     },
     userInputs,
     warnings,
@@ -294,8 +348,8 @@ export function compare(raw: unknown) {
   };
 }
 
-export function decisionRecord(raw: unknown): string {
+export function decisionRecord(raw: unknown): { markdown: string; warnings: string[] } {
   const input = runSchema.parse(raw);
-  const { draft } = applyInput(input);
-  return buildResearchMarkdown(buildDecisionRecordV2(draft), input.lang);
+  const { record, warnings } = run(input);
+  return { markdown: buildResearchMarkdown(record, input.lang), warnings };
 }

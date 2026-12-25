@@ -90,6 +90,19 @@ describe("agent MCP bundle", () => {
     expect(body.difference.operation).toBe("formalSequential_minus_adaptiveCompliant");
   });
 
+  it("sends record warnings beside the unchanged Markdown", async () => {
+    const [, record] = await talk([
+      call("decision_record", {
+        scenarioId: "discovery_solution_codesign",
+        lang: "en",
+        contractValue: 400000,
+      }),
+    ]);
+    expect(record.result?.content).toHaveLength(2);
+    expect(record.result?.content?.[0].text.startsWith("# ")).toBe(true);
+    expect(record.result?.content?.[1].text).toContain("did not affect the difference");
+  });
+
   it("returns errors to the assistant instead of ignoring input", async () => {
     const [, unknown, typo] = await talk([
       call("compare", { scenarioId: "nope" }),

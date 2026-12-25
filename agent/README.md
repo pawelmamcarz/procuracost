@@ -72,7 +72,7 @@ Update with `git -C ~/procuracost pull`.
 ## Ask it
 
 > Compare the two workflows for a discovery and co-design purchase. A day of
-> delay costs us 2,000 to 6,000 PLN.
+> delay costs us 2,000 to 6,000 PLN, most likely 4,000.
 
 ## Limits
 
