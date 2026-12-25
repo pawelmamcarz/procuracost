@@ -18,6 +18,14 @@ ProcuraCost is not a trained estimator and does not establish that either workfl
 - **Practitioner material:** [Procurement&Beyond, episode 8](https://www.youtube.com/watch?v=5KYUdTLlvvg) informs readiness questions and research hypotheses only. It does not calibrate the model.
 - **Replication and diagnostics:** generate three deterministic scenario artefacts and audit metadata, range ordering, delta identity, legal waits, neutral controls and swap symmetry.
 
+## Use it inside an assistant
+
+A skill and a local MCP server run the same comparison in Claude Code, Codex, Grok Build and other MCP clients. See [agent/README.md](agent/README.md). In Claude Code:
+
+```text
+/plugin install procuracost --marketplace pawelmamcarz/procuracost
+```
+
 ## Reference scenarios
 
 Model 2.3.2 provides ten named starting points. Their economic values are declared assumptions, not measured outcomes from the named sectors or organisations. Applicable legal waits remain fixed by the ruleset.

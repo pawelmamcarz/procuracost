@@ -1,0 +1,97 @@
+# ProcuraCost in your assistant
+
+A skill and a local MCP server that run the model 2.3 comparison inside Claude
+Code, Codex, Grok Build or any MCP client. The server is one JavaScript file
+that runs on your computer. It needs Node 20 or later, makes no network calls
+and needs no `npm install`.
+
+The assistant you use still receives what you type and what the tool returns.
+Do not paste figures you may not share with its provider.
+
+## Tools
+
+| Tool | Returns |
+|---|---|
+| `list_scenarios` | The ten registered scenarios, or one with its step and role identifiers |
+| `compare` | Both workflow designs, the difference with its envelope, drivers and warnings |
+| `decision_record` | The full Markdown record, as the web calculator exports it |
+
+## Claude Code
+
+```text
+/plugin install procuracost --marketplace pawelmamcarz/procuracost
+```
+
+On versions older than 2.1.275:
+
+```text
+/plugin marketplace add pawelmamcarz/procuracost
+/plugin install procuracost@procuracost
+```
+
+## Codex and Grok Build
+
+Clone the repository, then link the skill where both hosts look for it:
+
+```bash
+git clone https://github.com/pawelmamcarz/procuracost.git ~/procuracost
+```
+
+```bash
+mkdir -p ~/.agents/skills
+ln -s ~/procuracost/agent/skills/procuracost ~/.agents/skills/procuracost
+```
+
+Add the server in Codex:
+
+```bash
+codex mcp add procuracost -- node ~/procuracost/agent/dist/procuracost-mcp.mjs
+```
+
+Or in Grok Build:
+
+```bash
+grok mcp add procuracost -- node ~/procuracost/agent/dist/procuracost-mcp.mjs
+```
+
+Update with `git -C ~/procuracost pull`.
+
+## Other MCP clients
+
+```json
+{
+  "mcpServers": {
+    "procuracost": {
+      "command": "node",
+      "args": ["/absolute/path/to/procuracost/agent/dist/procuracost-mcp.mjs"]
+    }
+  }
+}
+```
+
+## Ask it
+
+> Compare the two workflows for a discovery and co-design purchase. A day of
+> delay costs us 2,000 to 6,000 PLN.
+
+## Limits
+
+- Every run starts from one of the ten registered scenarios. Sectoral and
+  defence procurement are not covered.
+- You can change the contract value, daily cost of delay, role hourly rates,
+  the competition stress and unlocked steps. You cannot add or remove steps,
+  change the initiation date or set amendment costs. Use the
+  [web calculator](https://www.procuracost.com/calculator) to edit process maps.
+- The contract value affects the difference only with a declared competition
+  stress.
+- The output is a cost comparison, not legal advice or a choice of procedure.
+
+## Developing
+
+Sources are in `agent/src/`. The committed file in `agent/dist/` is generated:
+
+```bash
+npm run build:mcp
+```
+
+A test fails when it is stale, including after changes under `lib/`.

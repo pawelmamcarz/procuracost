@@ -1,0 +1,8 @@
+{
+  "name": "procuracost",
+  "description": "Compare formal sequential and adaptive compliant procurement workflows with the ProcuraCost model 2.3.",
+  "author": { "name": "Paweł Mamcarz" },
+  "homepage": "https://www.procuracost.com",
+  "repository": "https://github.com/pawelmamcarz/procuracost",
+  "license": "MIT"
+}

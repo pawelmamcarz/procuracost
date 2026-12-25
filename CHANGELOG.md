@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25: assistant skill and local MCP server
+
+- Add `agent/`: a skill and a local MCP server that run the model 2.3.2
+  comparison in Claude Code, Codex, Grok Build and other MCP clients. Model
+  values, legal rules and scenarios are unchanged.
+
 ## 2026-10-28: model 2.3.2
 
 - Assign a new model version and calibration identifier to the revised

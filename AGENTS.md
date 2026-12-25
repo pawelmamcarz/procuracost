@@ -159,6 +159,13 @@ runtime only through the deferred dynamic import in `lib/load-legacy-adapter.ts`
 `tests/legacy-model-version-seal.test.ts` pins the legacy modules to
 `LEGACY_MODEL_VERSION`.
 
+### Assistant plugin (`agent/`)
+
+`agent/` holds the skill and the local MCP server. Tool logic is in
+`agent/src/tools.ts` over the native model; `agent/dist/procuracost-mcp.mjs` is a
+committed, generated bundle. Run `npm run build:mcp` after any change under
+`lib/` or `agent/src/`, or `tests/agent-mcp-bundle.test.ts` fails.
+
 ### Routing: duplicated PL/EN trees
 
 Polish is the default at `/`; English lives under `app/(en)/en/` as a manually

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "procuracost": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/procuracost-mcp.mjs"]
+    }
+  }
+}
