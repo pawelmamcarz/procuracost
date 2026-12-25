@@ -12,6 +12,7 @@
     "recompute": "tsx scripts/recompute.ts",
     "sweep": "tsx scripts/symmetry-sweep.ts",
     "replicate": "tsx scripts/generate-replication.ts",
+    "build:mcp": "tsx scripts/build-mcp.ts",
     "map:legacy": "tsx scripts/decision-map.ts"
   },
   "dependencies": {

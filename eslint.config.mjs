@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     // A git worktree under .worktrees/ is a second checkout with its own suite;
     // linting it doubles every finding and fails on its stale copy.
     ".worktrees/**",
+    // Generated MCP server bundle; its sources under agent/src are linted.
+    "agent/dist/**",
   ]),
 ]);
 
