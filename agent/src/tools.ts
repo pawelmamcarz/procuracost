@@ -1,24 +1,23 @@
 import { z } from "zod";
 
 import { agentToolT, modelV2T, researchExportV2T, type Lang } from "../../lib/i18n";
-import type { CalibratedValue } from "../../lib/model-v2/calibrated-value";
-import { assertValidCalibratedValue } from "../../lib/model-v2/calibrated-value";
 import {
+  MODEL_V2_METADATA,
+  SCENARIOS_V2,
+  SCENARIO_V2_IDS,
+  assertValidCalibratedValue,
   buildDecisionRecordV2,
   centralDelaySensitivity,
   centralDifferenceWithoutDelay,
-  type DecisionAxisId,
-  type DecisionRecordV2,
-} from "../../lib/model-v2/decision-record";
-import { MODEL_V2_METADATA, type AlternativeId } from "../../lib/model-v2/domain";
-import {
-  SCENARIOS_V2,
-  SCENARIO_V2_IDS,
   createScenarioDraft,
   selectCompetitionDisadvantagedAlternative,
+  type AlternativeId,
+  type CalibratedValue,
+  type DecisionAxisId,
+  type DecisionRecordV2,
   type ScenarioDraft,
   type ScenarioV2Id,
-} from "../../lib/model-v2/scenarios";
+} from "@/lib/model-v2";
 import { buildResearchMarkdown } from "../../lib/research-export";
 
 const ALTERNATIVE_IDS = ["formalSequential", "adaptiveCompliant"] as const;

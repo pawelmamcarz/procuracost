@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
-import { MODEL_V2_METADATA } from "../../lib/model-v2/domain";
+import { MODEL_V2_METADATA } from "@/lib/model-v2";
 import {
   compare,
   decisionRecord,

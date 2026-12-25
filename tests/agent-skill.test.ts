@@ -37,6 +37,15 @@ describe("agent skill and plugin", () => {
     expect(flat).toContain("every part");
   });
 
+  it("imports the model only through its curated barrel", () => {
+    for (const source of ["agent/src/tools.ts", "agent/src/server.ts"]) {
+      const imports = [...read(source).matchAll(/from "([^"]*model-v2[^"]*)"/g)].map(
+        ([, specifier]) => specifier
+      );
+      expect(imports).toEqual(["@/lib/model-v2"]);
+    }
+  });
+
   it("points its manifests at files that exist", () => {
     const marketplace = JSON.parse(read(".claude-plugin/marketplace.json"));
     expect(marketplace.plugins[0].source).toBe("./agent");
