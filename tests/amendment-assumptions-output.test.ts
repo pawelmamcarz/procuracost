@@ -34,7 +34,7 @@ function userRange(low: number, central: number, high: number): CalibratedValue 
 function formatValue(value: number, lang: Lang, currency: boolean, pdf: boolean) {
   return new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB", {
     ...(currency && lang === "pl" ? { style: "currency", currency: "PLN" } : {}),
-    minimumFractionDigits: pdf ? 2 : undefined,
+    minimumFractionDigits: pdf || currency ? 2 : undefined,
     maximumFractionDigits: 2,
   }).format(value) + (currency && lang === "en" ? " PLN" : "");
 }
