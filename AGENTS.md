@@ -40,7 +40,7 @@ and the model 2.2.2 modules are historical provenance only.
 
 ## Technology stack
 
-- **Framework:** Next.js 16.4.3 (App Router, route groups, Turbopack via
+- **Framework:** Next.js 16.5.3 (App Router, route groups, Turbopack via
   `next.config.ts`), React 19.2.8, TypeScript 5 in `strict` mode, ES2018 target.
 - **Styling:** Tailwind CSS v4 through `@tailwindcss/postcss`; fonts are
   self-hosted Public Sans and IBM Plex Mono in `public/fonts/`.

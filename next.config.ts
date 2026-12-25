@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
     root: process.cwd(),
   },
   experimental: {
+    agentUpgrade: "security",
     ...(linkedDependencies ? { turbopackAdditionalRoots: { linkedDependencies: { path: linkedDependencies } } } : {}),
     globalNotFound: true,
     turbopackPluginRuntimeStrategy: "workerThreads",
