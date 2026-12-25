@@ -36413,6 +36413,42 @@ function toError(value) {
   return value instanceof Error ? value : new Error(String(value));
 }
 
+// lib/model-v2/calibrated-value.ts
+var RANGE_KINDS = ["fixed", "calibrated", "stress"];
+var EVIDENCE_CLASSES = [
+  "empirical_anchor",
+  "verified_postprint",
+  "official_case",
+  "practitioner_observation",
+  "illustrative_scenario",
+  "research_hypothesis",
+  "retained_legacy_assumption",
+  "user_input",
+  "legal_rule"
+];
+function assertValidCalibratedValue(value, fieldName = "calibrated value") {
+  if (!RANGE_KINDS.includes(value.rangeKind)) {
+    throw new Error(`${fieldName} must use a supported range kind`);
+  }
+  if (!EVIDENCE_CLASSES.includes(value.evidenceClass)) {
+    throw new Error(`${fieldName} must use a supported evidence class`);
+  }
+  if (!Array.isArray(value.evidenceIds) || value.evidenceIds.some(
+    (evidenceId) => typeof evidenceId !== "string" || evidenceId.trim().length === 0
+  )) {
+    throw new Error(`${fieldName} must use valid evidence identifiers`);
+  }
+  if (![value.low, value.central, value.high].every(Number.isFinite)) {
+    throw new Error(`${fieldName} must contain finite low, central, and high values`);
+  }
+  if (value.low > value.central || value.central > value.high) {
+    throw new Error(`${fieldName} must satisfy low <= central <= high`);
+  }
+  if (value.rangeKind === "fixed" && (value.low !== value.central || value.central !== value.high)) {
+    throw new Error(`${fieldName} marked fixed must use one identical value`);
+  }
+}
+
 // lib/model-v2/deep-freeze.ts
 function deepFreeze(value) {
   if (!value || typeof value !== "object" || Object.isFrozen(value)) {
@@ -36496,2566 +36532,6 @@ function isProcurementObject(value) {
 }
 function isCommunicationMethod(value) {
   return isMember(COMMUNICATION_METHOD_IDS, value);
-}
-
-// lib/version-core.ts
-var DEFAULT_RELEASE = 1;
-var DEFAULT_PATCH = 2;
-function getISOWeekParts(date5) {
-  const thursday = new Date(
-    Date.UTC(date5.getFullYear(), date5.getMonth(), date5.getDate())
-  );
-  const day = thursday.getUTCDay() || 7;
-  thursday.setUTCDate(thursday.getUTCDate() + 4 - day);
-  const year = thursday.getUTCFullYear();
-  const yearStart = new Date(Date.UTC(year, 0, 1));
-  const week = Math.ceil(
-    ((thursday.getTime() - yearStart.getTime()) / 864e5 + 1) / 7
-  );
-  return { year, week };
-}
-function generateSiteVersion(date5 = /* @__PURE__ */ new Date(), release = DEFAULT_RELEASE, patch = DEFAULT_PATCH) {
-  if (!Number.isInteger(release) || release < 0) {
-    throw new Error("Site release number must be a non-negative integer.");
-  }
-  if (!Number.isInteger(patch) || patch < 0) {
-    throw new Error("Site patch number must be a non-negative integer.");
-  }
-  const { year, week } = getISOWeekParts(date5);
-  return `${year}.${week}.${release}.${patch}`;
-}
-var SITE_VERSION_PATTERN = /^\d{4}\.(?:[1-9]|[1-4]\d|5[0-3])\.\d+\.\d+$/;
-function resolveSiteVersion(override, date5 = /* @__PURE__ */ new Date()) {
-  if (!override) return generateSiteVersion(date5);
-  if (!SITE_VERSION_PATTERN.test(override)) {
-    throw new Error(
-      `Invalid NEXT_PUBLIC_VERSION "${override}"; expected year.ISO-week.release.patch.`
-    );
-  }
-  return override;
-}
-
-// lib/version.ts
-var VERSION2 = resolveSiteVersion(process.env.NEXT_PUBLIC_VERSION);
-var LEGACY_MODEL_VERSION = "2.2.2";
-
-// lib/i18n.ts
-var PHI_SET = {
-  pl: "∂Φ = {uprawnienia, konkurencja, etyka, dokumentacja}",
-  en: "∂Φ = {auth, competition, ethics, docs}"
-};
-var homePl = {
-  boundary: {
-    eyebrow: "Wspólna granica decyzji",
-    title: "Jedna granica. Dwa projekty przebiegu.",
-    tunnelLabel: "Formalna ścieżka sekwencyjna",
-    tunnelDescription: "Bramy prowadzą przez ustaloną kolejność.",
-    boundaryLabel: "Ramy prawne i ład zakupowy",
-    notation: PHI_SET.pl,
-    fieldLabel: "Adaptacyjna ścieżka zgodna z ramami",
-    fieldDescription: "Rozgałęzienia pozwalają iterować i ponownie scalać pracę.",
-    note: "Schemat pokazuje konstrukcję pracy, nie wynik ani oszacowanie czasu lub kosztu.",
-    caption: "Obie ścieżki pozostają w tych samych ramach uprawnień, konkurencji, etyki i dokumentacji.",
-    action: "Otwórz edytowalne porównanie procesów"
-  }
-};
-var homeEn = {
-  boundary: {
-    eyebrow: "Shared decision boundary",
-    title: "One boundary. Two workflow designs.",
-    tunnelLabel: "Formal sequential alternative",
-    tunnelDescription: "Gates carry the work through an established sequence.",
-    boundaryLabel: "Legal and governance boundary",
-    notation: PHI_SET.en,
-    fieldLabel: "Adaptive compliant alternative",
-    fieldDescription: "Branches allow work to iterate and rejoin.",
-    note: "The diagram shows how work is structured, not an outcome or an estimate of time or cost.",
-    caption: "Both paths remain within the same boundaries of authority, competition, ethics and documentation.",
-    action: "Open the editable process comparison"
-  }
-};
-var researchPaperEn = {
-  metadata: {
-    title: `Working paper: ProcuraCost model ${MODEL_V2_METADATA.modelVersion}`,
-    description: "Working paper on the deterministic comparison of formal sequential and adaptive compliant procurement workflow designs."
-  },
-  eyebrow: `Working paper / model ${MODEL_V2_METADATA.modelVersion}`,
-  provenance: `Native specification / ${MODEL_V2_METADATA.calibrationId} / ${MODEL_V2_METADATA.legalRulesetId}`,
-  printAction: "Print or save as PDF",
-  title: "Procurement workflow design under a shared legal and governance boundary",
-  abstractTitle: "Abstract",
-  abstract: [
-    "ProcuraCost compares the declared cost of two lawful procurement workflows: formal sequential and adaptive compliant. Both use the same legal and governance boundary, procedure family, initiation date and mandatory legal waits. Each workflow has its own process map and contract design.",
-    "The calculation is deterministic and depends on declared assumptions, whose sources are recorded. Scenario values are not measured organisational effects or probability estimates. The result shows which alternative costs more under those assumptions and gives a scenario range. Procedure selection and implementation readiness are assessed separately."
-  ],
-  modelContract: {
-    title: "How costs are calculated",
-    items: [
-      "Each alternative has its own directed process map with activities, dependencies, role effort, waiting time and non-labour cost.",
-      "Mandatory PZP periods come from the versioned legal ruleset. They remain locked and identical in both alternatives.",
-      "Total cost comprises role effort, non-labour cost, delay cost and explicitly monetised contract-design dimensions.",
-      "Informal process bypass is not monetised in model 2.3.",
-      "Every decision record lists the assumptions, calculation anchors, evidence classes and legal sources, along with effects left outside the monetary calculation."
-    ]
-  },
-  resultBoundary: {
-    title: "Result and range",
-    formula: "Delta C = total cost of the formal sequential alternative - total cost of the adaptive compliant alternative",
-    body: "A positive value means that the formal sequential alternative has the higher declared cost. A negative value means that the adaptive compliant alternative has the higher declared cost. Low, central and high values form a scenario stress range, not a confidence interval. The outer range combines opposite endpoints of the two alternatives. Crossing zero does not by itself prove a sign reversal under shared assumptions."
-  },
-  coverage: {
-    title: "Monetisation coverage",
-    body: "The native record separates role cost, non-labour cost, delay cost, competition transfer, contract amendments and TCO. Contract-amendment and TCO differentials remain zero in model 2.3, including edited scenarios. Informal bypass is reported as a non-monetised dimension."
-  },
-  evidenceBoundary: {
-    title: "Evidence and transfer limits",
-    body: "The evidence register records what each source can support. It distinguishes empirical anchors, official examples, retained scenario assumptions, illustrative model inputs, practitioner observations and research hypotheses. A source may describe a relevant mechanism without supplying a value for the calculation.",
-    items: [
-      "Szucs provides the empirical anchor for the price effect of restricted competition in Hungarian procurement below the studied threshold. ProcuraCost uses 2, 6 and 9 per cent as a declared stress range, not an estimate for Poland.",
-      "Official material from UZP, the European Commission, OECD and California describes mechanisms such as market consultation, problem definition and modular contracting. It does not calibrate ProcuraCost cost effects.",
-      "Economic values, hourly rates, aggregate day totals, system-support multipliers and coordination or tool-cost profiles retained from model 2.2.2 remain labelled historical assumptions. For the five mechanism scenarios, step order, day allocation and role-hour allocation are illustrative model 2.3 inputs; external cases support constructs only, not duration, effort or cost."
-    ]
-  },
-  practitionerTitle: "Use of the practitioner interview",
-  practitionerBoundary: "Procurement&Beyond episode 8 informs questions about process friction, internal ownership, requirements, TCO and responsible automation. It supports question design and hypothesis generation only. It does not calibrate thresholds, weights, ranges or expected implementation effects.",
-  scope: {
-    title: "Scope and limitations",
-    items: [
-      "The legal ruleset covers the stated classic procurement contexts initiated in 2026 or 2027. The calculation is blocked for sectoral, defence and security contexts, which are outside its scope.",
-      "Procedure-family suitability is compared separately and without scoring. Special procedures still require a competent legal assessment of their statutory grounds.",
-      "The output is an auditable cost record for scenario analysis. It is neither legal advice nor statistical validation of an organisational outcome."
-    ]
-  },
-  referencesTitle: "Selected references",
-  references: [
-    {
-      label: "Szucs, F. (2024). Discretion and Favoritism in Public Procurement. Journal of the European Economic Association, 22(1), 117-160.",
-      href: "https://doi.org/10.1093/jeea/jvad017"
-    },
-    {
-      label: "Beuve, J., Moszoro, M. W., and Spiller, P. T. (2023). Doing It by the Book: Political Contestability and Public Contract Renegotiations. Journal of Law, Economics, and Organization, 39(1), 281-308.",
-      href: "https://doi.org/10.1093/jleo/ewab039"
-    },
-    {
-      label: "Public Procurement Office: Preliminary market consultation",
-      href: "https://www.gov.pl/web/uzp/wstepne-konsultacje-rynkowe"
-    },
-    {
-      label: "European Commission: Guidance on Innovation Procurement",
-      href: "https://public-buyers-community.ec.europa.eu/resources/guidance-innovation-procurement"
-    },
-    {
-      label: "OECD: Public Procurement in Lithuania, problem definition case",
-      href: "https://www.oecd.org/en/publications/public-procurement-in-lithuania_aa1b196c-en/full-report/component-8.html"
-    },
-    {
-      label: "California Department of Technology: Modular IT procurement",
-      href: "https://www.cdt.ca.gov/newsroom/2022/08/california-redefines-state-technology-procurement/"
-    },
-    {
-      label: "Procurement&Beyond, episode 8: Even the best tool cannot rescue a poor implementation",
-      href: "https://www.youtube.com/watch?v=5KYUdTLlvvg"
-    }
-  ],
-  repositoryNote: "The model register, deterministic replication artefacts and parameter documentation are maintained in the project repository."
-};
-var comparisonPl = {
-  costLabels: {
-    timeCost: "Koszt czasu (kadra)",
-    adminCost: "Koszty admin. (koordynacja + narzędzie)",
-    opportunityCost: "Utracone okazje",
-    productivityCost: "Koszt jakości wyboru (dyskrecja/faworytyzm)",
-    renegotiationCost: "Formalne aneksy",
-    tcoCost: "Utracone oszczędności TCO",
-    bypassCost: "Ekspozycja na obejścia"
-  },
-  deltaHeadline: "Różnica kosztów: formalny − adaptacyjny",
-  higherThan: "więcej dla ścieżki formalnej niż adaptacyjnej",
-  lowerThan: "mniej dla ścieżki formalnej niż adaptacyjnej",
-  modelAdjustContext: "model dostosowany do kontekstu",
-  modelAdjustTitle: "Zastosowane korekty modelu:",
-  modelAdjustDirectTco: "Szeroka korekta nakładu pracy Direct: ×1,10 (założenie)",
-  modelAdjustUpstreamBypass: "Nakład pracy i koordynacja Upstream: ×1,15 (założenie)",
-  modelAdjustDownstreamProd: "Nakład pracy ×0,90 i koordynacja Downstream ×0,85 (założenie)",
-  modelAdjustStrongest: "Łączna korekta pracy Direct × Upstream: ×1,265",
-  axisEvidence: "Oś dowodowa (5 skalarów z literatury)",
-  axisStructural: "Oś strukturalna (koszt dnia ×0,25…×4, czasy etapów ×0,7…×1,3)",
-  axisNoteStructural: "Szerokość przedziału niesie oś strukturalna, nie dowodowa. To znaczy, że o wyniku decydują Twoje założenia o koszcie dnia i o czasach etapów, a nie parametry z badań. Terminy ustawowe PZP pozostają nienaruszone w obu osiach.",
-  axisNoteEvidence: "Szerokość przedziału niesie oś dowodowa. Terminy ustawowe PZP pozostają nienaruszone w obu osiach.",
-  decompositionTitle: "Z czego składa się ta różnica",
-  decompositionProcess: "Proces (praca, administracja, selekcja, obejścia)",
-  decompositionDelay: "Opóźnienie (dni × Twój koszt dnia)",
-  decompositionLifecycle: "Cykl życia (aneksy, TCO)",
-  decompositionNote: "Kubełek opóźnienia to iloczyn różnicy dni z szablonu i ceny dnia, którą podałeś. To tożsamość rachunkowa, nie wynik modelowania. Czytaj go osobno od pozostałych dwóch.",
-  breakEvenLabel: "Próg kosztu dnia bezczynności",
-  breakEvenAboveZero: "Powyżej tego dziennego kosztu bezczynności niższy modelowany koszt ma ścieżka adaptacyjna.",
-  breakEvenAboveZeroFormalFaster: "Powyżej tego dziennego kosztu bezczynności niższy modelowany koszt ma ścieżka formalna, ponieważ w tym profilu jest szybsza.",
-  breakEvenGeneral: "Próg równowagi pokazuje dzienny koszt bezczynności, przy którym zmienia się wynik centralny. Powyżej progu niższy modelowany koszt ma ścieżka szybsza w wybranym profilu, nie zawsze adaptacyjna.",
-  breakEvenFormalLoses: "ścieżka formalna kosztuje więcej już przy zerowym koszcie zwłoki. Kanał opóźnienia nie jest potrzebny do tego wyniku.",
-  breakEvenAdaptiveLoses: "ścieżka adaptacyjna kosztuje więcej już przy zerowym koszcie zwłoki.",
-  breakEvenNoDayDifference: "obie ścieżki trwają tyle samo, więc próg nie istnieje. O wyniku decydują wyłącznie koszty procesu i cyklu życia.",
-  bypassLabel: "Centralna scenariuszowa stopa obejść",
-  bypassNote: "Założenie modelowe skalowane przez kontrolę systemową; teoria nie dostarcza prawdopodobieństwa",
-  rigidLabel: "Ścieżka formalna",
-  flexibleLabel: "Ścieżka adaptacyjna",
-  chartTitle: "Porównanie wg wymiaru kosztów",
-  tableTitle: "Szczegółowe zestawienie",
-  colCostDim: "Wymiar kosztów",
-  colDiff: "Różnica",
-  sourcesTitle: "Źródła naukowe modelu",
-  importance: "Ważność",
-  // Step breakdown section
-  stepsTitle: "Kroki procesu: skąd wynika czas?",
-  stepsRigidDays: "Dni (formalny)",
-  stepsFlexDays: "Dni (adaptacyjny)",
-  stepsMandatory: "Wymagany prawnie",
-  stepsParticipants: "Uczestnicy (h)",
-  stepsEliminated: "eliminowany",
-  // Matrix section
-  matrixTitle: "Macierz 2D: proces × technologia",
-  matrixRigid: "Ścieżka formalna",
-  matrixFlexible: "Ścieżka adaptacyjna",
-  matrixTechLabel: "Poziom narzędzia",
-  matrixTotalCost: "Koszt całkowity",
-  matrixDays: "Dni",
-  matrixContextLabel: "Macierz uwzględnia bieżący kontekst:",
-  matrixContextDirect: "Wydatki Direct",
-  matrixContextIndirect: "Wydatki Indirect",
-  matrixContextUpstream: "Upstream (strategiczny)",
-  matrixContextDownstream: "Downstream (operacyjny)",
-  matrixContextDetail: "jawne, szerokie korekty nakładu pracy i koordynacji; czas kroków i dzienny koszt bezczynności nie mają ukrytej korekty kontekstowej.",
-  matrixNoContextNote: "Macierz pokazuje wszystkie kombinacje technologii × trybu procesu dla wybranego typu zakupu.",
-  matrixColorLegend: "Neutralna skala wielkości: szary oznacza niższą wartość liczbową, a niebieski wyższą. Wiersz podświetlony wskazuje aktualne ustawienie. Wartości uwzględniają efekty Spend Type × Process Phase.",
-  appliedMultipliersTitle: "Zastosowane mnożniki kontekstu",
-  appliedMultipliersNote: `Model ${LEGACY_MODEL_VERSION} stosuje szerokie mnożniki kontekstu wyłącznie do nakładu pracy i niepracowniczego narzutu koordynacyjnego. Pozostałe mechanizmy mają odrębne profile; 1,00 oznacza brak korekty.`,
-  // Sub-breakdown
-  staffCost: "Kadra (godziny × stawki)",
-  coordCost: "Narzut administracyjny (bez pracy ról)",
-  toolCost: "Licencja narzędzia",
-  pipeFieldTitle: "Dlaczego ta różnica istnieje? Model tunelu i pola.",
-  pipeLabel: "Ścieżka formalna = topologia tunelu",
-  pipeDesc: "Ścieżka formalna porządkuje konkurencję i ogranicza dyskrecję, ale może też sekwencjonować pracę: a₁ → a₂ → ... → aₙ. Obejście jest możliwym ryzykiem do zmierzenia, nie automatycznym skutkiem procedury.",
-  fieldLabel: "Ścieżka adaptacyjna = topologia pola",
-  fieldDesc: "Ścieżka adaptacyjna działa w tej samej granicy uprawnień, konkurencji, etyki i dokumentacji. Może przyspieszać iteracje, lecz słaba konkurencja lub kontrola może odwrócić jej przewagę.",
-  pipeFieldSource: "Źródło modelu: Lipsky (1980) Street-Level Bureaucracy; Vaughan (1996) Challenger; Holmström & Milgrom (1991) Multitask Principal-Agent",
-  radarTitle: "Profil kosztów: 6 wymiarów (znormalizowane)",
-  radarSubtitle: "Każda oś pokazuje koszt w danym wymiarze jako % wartości wyższej (100 = max). Mniejsza powierzchnia = niższy koszt.",
-  sensitivityTitle: "Wrażliwość: koszty vs. wartość kontraktu",
-  sensitivitySubtitle: "Jak zmieniają się koszty całkowite przy zmianie wartości kontraktu. Pozostałe parametry stałe.",
-  sensitivityCostGapLabel: "Różnica",
-  sensitivityFooterNote: "Niebieska przerywana = różnica kosztów (formalny − adaptacyjny). Aktualny scenariusz przy 100% (wartość kontraktu 1×).",
-  benchmarkTitle: "Twój scenariusz na tle przypadków referencyjnych",
-  benchmarkSubtitle: "Różnica formalny − adaptacyjny (% kosztu ścieżki adaptacyjnej)",
-  benchmarkYours: "Twój scenariusz",
-  benchmarkSummary: (pct, rank, total) => `Różnica w Twoim scenariuszu wynosi ${pct}%. Jest wyższa niż w ${rank} z ${total} przypadków referencyjnych.`
-};
-var comparisonEn = {
-  costLabels: {
-    timeCost: "Time cost (staff)",
-    adminCost: "Admin overhead (coordination + tool)",
-    opportunityCost: "Opportunity cost",
-    productivityCost: "Selection-quality cost (discretion)",
-    renegotiationCost: "Formal amendments",
-    tcoCost: "Foregone TCO savings",
-    bypassCost: "Bypass exposure"
-  },
-  deltaHeadline: "Cost difference: formal − adaptive",
-  higherThan: "more for the formal path than the adaptive path",
-  lowerThan: "less for the formal path than the adaptive path",
-  modelAdjustContext: "model adjusted for context",
-  modelAdjustTitle: "Model adjustments applied:",
-  modelAdjustDirectTco: "Broad Direct staff-effort factor: ×1.10 (assumption)",
-  modelAdjustUpstreamBypass: "Upstream staff effort and coordination: ×1.15 (assumption)",
-  modelAdjustDownstreamProd: "Downstream staff effort ×0.90 and coordination ×0.85 (assumption)",
-  modelAdjustStrongest: "Combined Direct × Upstream staff factor: ×1.265",
-  axisEvidence: "Evidence axis (5 literature scalars)",
-  axisStructural: "Structural axis (daily cost ×0.25…×4, step durations ×0.7…×1.3)",
-  axisNoteStructural: "The width comes from the structural axis, not the evidence one. Your assumptions about the cost of a day and about step durations decide this result, not the parameters taken from research. Statutory PZP waits are invariant under both axes.",
-  axisNoteEvidence: "The width comes from the evidence axis. Statutory PZP waits are invariant under both axes.",
-  decompositionTitle: "What this difference is made of",
-  decompositionProcess: "Process (staff, admin, selection, bypass)",
-  decompositionDelay: "Delay (days × your daily cost)",
-  decompositionLifecycle: "Lifecycle (amendments, TCO)",
-  decompositionNote: "The delay bucket is the template day difference multiplied by the daily cost you supplied. It is an accounting identity, not a modelled result. Read it separately from the other two.",
-  breakEvenLabel: "Break-even daily cost of inaction",
-  breakEvenAboveZero: "Above this daily inaction cost, the adaptive path has the lower modelled total.",
-  breakEvenAboveZeroFormalFaster: "Above this daily inaction cost, the formal path has the lower modelled total because it is faster in this profile.",
-  breakEvenGeneral: "The break-even threshold is the daily inaction cost at which the central result changes sign. Above it, the faster path in the selected profile has the lower modelled total, and that path is not always adaptive.",
-  breakEvenFormalLoses: "the formal path already costs more at zero delay cost. The delay channel is not needed for this result.",
-  breakEvenAdaptiveLoses: "the adaptive path already costs more at zero delay cost.",
-  breakEvenNoDayDifference: "both paths take the same time, so no threshold exists. Process and lifecycle costs decide the result on their own.",
-  bypassLabel: "Central scenario bypass rate",
-  bypassNote: "Model assumption scaled by system controls; the cited theory does not provide a probability",
-  rigidLabel: "Formal path",
-  flexibleLabel: "Adaptive path",
-  chartTitle: "Cost comparison by dimension",
-  tableTitle: "Detailed breakdown",
-  colCostDim: "Cost dimension",
-  colDiff: "Difference",
-  sourcesTitle: "Academic sources",
-  importance: "Importance",
-  stepsTitle: "Process steps: why does it take this long?",
-  stepsRigidDays: "Days (formal)",
-  stepsFlexDays: "Days (adaptive)",
-  stepsMandatory: "Legally required",
-  stepsParticipants: "Participants (h)",
-  stepsEliminated: "eliminated",
-  matrixTitle: "2D matrix: process × technology",
-  matrixRigid: "Formal path",
-  matrixFlexible: "Adaptive path",
-  matrixTechLabel: "Technology level",
-  matrixTotalCost: "Total cost",
-  matrixDays: "Days",
-  matrixContextLabel: "Matrix reflects current context:",
-  matrixContextDirect: "Direct spend",
-  matrixContextIndirect: "Indirect spend",
-  matrixContextUpstream: "Upstream (strategic)",
-  matrixContextDownstream: "Downstream (operational)",
-  matrixContextDetail: "explicit broad staff-effort and coordination factors; step timing and daily inaction cost have no hidden context adjustment.",
-  matrixNoContextNote: "Matrix shows all technology × process mode combinations for the selected procurement type.",
-  matrixColorLegend: "Neutral magnitude scale: grey indicates a lower numeric value and blue a higher one. The highlighted row marks the current selection. Values include Spend Type × Process Phase effects.",
-  appliedMultipliersTitle: "Applied context multipliers",
-  appliedMultipliersNote: `Model ${LEGACY_MODEL_VERSION} applies broad context multipliers only to staff effort and non-labour coordination overhead. Other mechanisms use separate profiles; 1.00 means no adjustment.`,
-  staffCost: "Staff (hours × rates)",
-  coordCost: "Administrative overhead (excluding role labour)",
-  toolCost: "Tool licence",
-  pipeFieldTitle: "Why does this gap exist? The Tunnel and Field model.",
-  pipeLabel: "Formal path = tunnel topology",
-  pipeDesc: "The formal path structures competition and limits discretion, but may sequence work as a₁ → a₂ → ... → aₙ. Bypass is a risk to measure, not an automatic consequence of procedure.",
-  fieldLabel: "Adaptive path = field topology",
-  fieldDesc: "The adaptive path operates within the same authorisation, competition, ethics and documentation boundary. It can speed iteration, but weak competition or control can reverse its advantage.",
-  pipeFieldSource: "Model sources: Lipsky (1980) Street-Level Bureaucracy; Vaughan (1996) Challenger; Holmström & Milgrom (1991) Multitask Principal-Agent",
-  radarTitle: "Cost profile: 6 dimensions (normalised)",
-  radarSubtitle: "Each axis shows the cost in that dimension as a % of the higher value (100 = maximum). Smaller area = lower cost.",
-  sensitivityTitle: "Sensitivity: cost vs. contract value",
-  sensitivitySubtitle: "How total costs change as contract value varies. All other parameters fixed.",
-  sensitivityCostGapLabel: "Cost gap",
-  sensitivityFooterNote: "Blue dashed line = cost difference (formal − adaptive). Current scenario marked at 100% (contract value 1×).",
-  benchmarkTitle: "Your scenario vs reference cases",
-  benchmarkSubtitle: "Formal − adaptive cost difference (% of adaptive-path cost)",
-  benchmarkYours: "Your scenario",
-  benchmarkSummary: (pct, rank, total) => `Your scenario difference is ${pct}%, higher than ${rank} of ${total} reference cases.`
-};
-var researchExportV2Pl = {
-  title: "Rekord decyzji zakupowej",
-  sections: {
-    metadata: "Metadane",
-    context: "Wspólny kontekst",
-    designs: "Projekty alternatyw",
-    workflowSteps: "Etapy przebiegu procesu",
-    results: "Wyniki",
-    drivers: "Analiza czynników kosztowych",
-    coverage: "Zakres monetyzacji",
-    nonMonetized: "Wymiary niemonetyzowane",
-    assumptions: "Założenia",
-    calculationAnchors: "Kotwice obliczeniowe",
-    internalEvidence: "Wewnętrzne pochodzenie map przebiegu",
-    externalEvidence: "Dowody zewnętrzne",
-    retainedAssumptions: "Przeniesione założenia modelu 2.2.2",
-    legalProvenance: "Pochodzenie reguł prawnych",
-    migration: "Migracja danych wejściowych",
-    migrationAudit: "Audyt przeniesionych danych wejściowych",
-    postMigrationEdits: "Edycje po migracji"
-  },
-  fields: {
-    schemaVersion: "Wersja schematu",
-    modelVersion: "Wersja modelu",
-    calibrationId: "Identyfikator kalibracji",
-    legalRulesetId: "Identyfikator zbioru reguł prawnych",
-    scenarioId: "Identyfikator scenariusza",
-    scenario: "Scenariusz",
-    currency: "Waluta",
-    locale: "Język eksportu",
-    exportedAt: "Data eksportu",
-    workflowDesign: "Projekt przebiegu procesu zakupowego",
-    contractDesign: "Konstrukcja umowy",
-    activeDays: "Dni pracy aktywnej",
-    queueDays: "Dni oczekiwania",
-    elapsedDays: "Czas trwania",
-    roleCost: "Koszt pracy ról",
-    nonLabourCost: "Koszt pozapłacowy",
-    delayCost: "Koszt zwłoki",
-    contractCost: "Koszt konstrukcji umowy",
-    totalCost: "Koszt elementów objętych modelem",
-    deltaCost: "Różnica kosztu",
-    outerEnvelope: "Zewnętrzny zakres różnicy",
-    evidenceStatus: "Status dowodu",
-    supportedClaim: "Zakres wspierany przez źródło",
-    unsupportedClaim: "Czego źródło nie wspiera",
-    population: "Jurysdykcja lub populacja",
-    source: "Źródło",
-    provision: "Podstawa prawna",
-    occurrences: "Wystąpienia w mapach",
-    status: "Status",
-    sourceSchemaVersion: "Wersja schematu źródłowego",
-    legacyScenarioId: "Identyfikator starego scenariusza",
-    fieldsRequiringConfirmation: "Pola wymagające potwierdzenia",
-    confirmed: "Potwierdzono",
-    field: "Pole",
-    value: "Wartość",
-    alternative: "Alternatywa",
-    driver: "Czynnik",
-    assumption: "Założenie",
-    path: "Ścieżka danych",
-    evidenceIds: "Identyfikatory dowodów",
-    constructs: "Konstrukty",
-    predecessorIds: "Identyfikatory poprzedników",
-    criticalPathCases: "Warianty ścieżki krytycznej",
-    stepKind: "Rodzaj kroku",
-    disposition: "Dyspozycja migracyjna",
-    retainedValue: "Przeniesiona wartość",
-    changedFromLegacyScenario: "Zmieniono względem starego scenariusza",
-    materializedPaths: "Ścieżki materializacji",
-    sourceClass: "Klasa źródła",
-    sourceField: "Pole źródłowe",
-    role: "Rola",
-    roleHourlyRates: "Stawki godzinowe ról",
-    hourlyRate: "Stawka godzinowa",
-    beforeEdit: "Przed edycją",
-    afterEdit: "Po edycji",
-    before: "Przed",
-    after: "Po",
-    beforeEvidence: "Dowód przed edycją",
-    afterEvidence: "Dowód po edycji",
-    provenance: "Pochodzenie",
-    originalDisposition: "Pierwotna dyspozycja migracyjna"
-  },
-  axes: {
-    legalGovernanceBoundary: "Ramy prawne i ład zakupowy",
-    procedureFamily: "Rodzina procedury",
-    purchaseArchetype: "Archetyp zakupu",
-    executionChannel: "Kanał realizacji zakupu",
-    systemSupport: "Wsparcie systemowe",
-    initiatedOn: "Data wszczęcia"
-  },
-  axisValues: {
-    private_policy: "Polityka zakupowa sektora prywatnego",
-    public_internal_rules: "Wewnętrzne zasady zakupowe sektora publicznego",
-    pzp_classic_national: "PZP: zamówienia klasyczne poniżej progów unijnych",
-    pzp_classic_eu: "PZP: zamówienia klasyczne od progów unijnych",
-    private_competitive: "Konkurencyjna procedura prywatna",
-    private_negotiated: "Negocjowana procedura prywatna",
-    public_internal_competitive: "Wewnętrzna procedura konkurencyjna sektora publicznego",
-    pzp_basic: "Tryb podstawowy",
-    pzp_open: "Przetarg nieograniczony",
-    pzp_restricted: "Przetarg ograniczony",
-    framework_calloff: "Zamówienie wykonawcze z umowy ramowej",
-    custom_lawful: "Inna dopuszczalna procedura",
-    standardized_recurring: "Zakup standaryzowany i powtarzalny",
-    incomplete_requirement: "Zakup z niepełnym wymaganiem",
-    complex_service: "Złożona usługa",
-    continuity_critical: "Zakup krytyczny dla ciągłości działania",
-    capital_investment: "Inwestycja kapitałowa",
-    sourcing_event: "Postępowanie sourcingowe",
-    catalog_calloff: "Zamówienie z katalogu",
-    mrp_release: "Zlecenie zakupu z MRP",
-    custom: "Inny kanał realizacji",
-    manual: "Obsługa ręczna",
-    sourcing_platform: "Platforma sourcingowa",
-    transactional_erp: "Transakcyjny moduł ERP/P2P",
-    integrated_source_to_pay: "Zintegrowane Source-to-Pay"
-  },
-  alternatives: {
-    formalSequential: "Formalna ścieżka sekwencyjna",
-    adaptiveCompliant: "Adaptacyjna ścieżka zgodna z ramami"
-  },
-  range: {
-    low: "Niski",
-    central: "Centralny",
-    high: "Wysoki"
-  },
-  drivers: {
-    role_cost: "Koszt pracy ról",
-    non_labour_cost: "Koszt pozapłacowy",
-    delay_cost: "Koszt zwłoki",
-    competition_transfer: "Transfer konkurencji cenowej",
-    contract_amendment: "Aneksy do umowy",
-    tco: "Alokacja TCO",
-    informal_bypass: "Zakup poza zatwierdzonym procesem"
-  },
-  assumptions: {
-    contractValue: "Wartość umowy",
-    dailyCostOfInaction: "Dzienny koszt zwłoki",
-    pathCompetitionDiffers: "Czy konkurencja między ścieżkami się różni",
-    competitionDisadvantagedAlternative: "Wariant z ograniczonym dostępem dostawców",
-    competitionTransferRate: "Zakres transferu konkurencji",
-    amendmentDifferential: "Różnica częstości aneksów na kontrakt-rok",
-    amendmentContractYears: "Lata umowy objęte aneksami",
-    costPerAmendment: "Koszt jednego aneksu",
-    tcoDifferential: "Różnica alokacji TCO",
-    bypass: "Zakup poza zatwierdzonym procesem"
-  },
-  roles: {
-    requestor: "Wnioskodawca biznesowy",
-    buyer: "Kupiec",
-    lawyer: "Prawnik",
-    finance: "Finanse",
-    manager: "Kierownik",
-    executive: "Zarząd",
-    unknown: "Inna rola"
-  },
-  migration: {
-    native: "Natywny rekord modelu 2.3",
-    exact: "Dokładnie przeniesiony stary odnośnik",
-    partial: "Częściowo przeniesiony odnośnik po jawnym potwierdzeniu"
-  },
-  migrationDispositions: {
-    materialised: "Zmaterializowano",
-    retained_only: "Zachowano wyłącznie w audycie",
-    blocked: "Zablokowano"
-  },
-  migrationSourceClasses: {
-    post_migration_user_edit: "Edycja użytkownika po migracji"
-  },
-  evidenceClasses: {
-    empirical_anchor: "Kotwica empiryczna",
-    verified_postprint: "Zweryfikowany postprint",
-    official_case: "Przypadek urzędowy",
-    practitioner_observation: "Obserwacja praktyka",
-    illustrative_scenario: "Scenariusz ilustracyjny",
-    research_hypothesis: "Hipoteza badawcza",
-    retained_legacy_assumption: "Przeniesione założenie modelu 2.2.2",
-    user_input: "Dane podane przez użytkownika",
-    legal_rule: "Reguła prawna"
-  },
-  words: {
-    yes: "tak",
-    no: "nie",
-    included: "ujęty",
-    notMonetized: "niemonetyzowany",
-    noEvidenceIds: "brak identyfikatorów dowodów",
-    notApplicable: "nie dotyczy",
-    noPostMigrationEdits: "Brak edycji po migracji"
-  },
-  sign: {
-    positive: (amount) => `Formalna ścieżka sekwencyjna kosztuje o ${amount} więcej.`,
-    negative: (amount) => `Formalna ścieżka sekwencyjna kosztuje o ${amount} mniej.`,
-    zero: "Obie alternatywy mają taki sam centralny koszt całkowity.",
-    crossingZero: "Zewnętrzny zakres obejmuje zero i oba znaki. Samo to nie dowodzi zmiany znaku przy wspólnych założeniach dla obu wariantów."
-  },
-  date: (day, month, year) => `${day} ${month} ${year}`,
-  months: {
-    "01": "stycznia",
-    "02": "lutego",
-    "03": "marca",
-    "04": "kwietnia",
-    "05": "maja",
-    "06": "czerwca",
-    "07": "lipca",
-    "08": "sierpnia",
-    "09": "września",
-    "10": "października",
-    "11": "listopada",
-    "12": "grudnia"
-  }
-};
-var researchExportV2En = {
-  title: "Procurement decision record",
-  sections: {
-    metadata: "Metadata",
-    context: "Shared context",
-    designs: "Alternative designs",
-    workflowSteps: "Procurement workflow steps",
-    results: "Results",
-    drivers: "Cost-driver analysis",
-    coverage: "Monetisation coverage",
-    nonMonetized: "Non-monetised dimensions",
-    assumptions: "Assumptions",
-    calculationAnchors: "Calculation anchors",
-    internalEvidence: "Internal workflow provenance",
-    externalEvidence: "External evidence",
-    retainedAssumptions: "Retained model 2.2.2 assumptions",
-    legalProvenance: "Legal provenance",
-    migration: "Input migration",
-    migrationAudit: "Retained legacy input audit",
-    postMigrationEdits: "Post-migration edits"
-  },
-  fields: {
-    schemaVersion: "Schema version",
-    modelVersion: "Model version",
-    calibrationId: "Calibration identifier",
-    legalRulesetId: "Legal ruleset identifier",
-    scenarioId: "Scenario identifier",
-    scenario: "Scenario",
-    currency: "Currency",
-    locale: "Export language",
-    exportedAt: "Exported on",
-    workflowDesign: "Procurement workflow design",
-    contractDesign: "Contract design",
-    activeDays: "Active work days",
-    queueDays: "Waiting days",
-    elapsedDays: "Elapsed duration",
-    roleCost: "Role cost",
-    nonLabourCost: "Non-labour cost",
-    delayCost: "Delay cost",
-    contractCost: "Contract-design cost",
-    totalCost: "Cost of modelled elements",
-    deltaCost: "Cost difference",
-    outerEnvelope: "Outer difference range",
-    evidenceStatus: "Evidence status",
-    supportedClaim: "Claim supported by the source",
-    unsupportedClaim: "What the source does not support",
-    population: "Jurisdiction or population",
-    source: "Source",
-    provision: "Legal provision",
-    occurrences: "Workflow occurrences",
-    status: "Status",
-    sourceSchemaVersion: "Source schema version",
-    legacyScenarioId: "Legacy scenario identifier",
-    fieldsRequiringConfirmation: "Fields requiring confirmation",
-    confirmed: "Confirmed",
-    field: "Field",
-    value: "Value",
-    alternative: "Alternative",
-    driver: "Driver",
-    assumption: "Assumption",
-    path: "Data path",
-    evidenceIds: "Evidence identifiers",
-    constructs: "Constructs",
-    predecessorIds: "Predecessor identifiers",
-    criticalPathCases: "Critical-path cases",
-    stepKind: "Step kind",
-    disposition: "Migration disposition",
-    retainedValue: "Retained value",
-    changedFromLegacyScenario: "Changed from legacy scenario",
-    materializedPaths: "Materialised paths",
-    sourceClass: "Source class",
-    sourceField: "Source field",
-    role: "Role",
-    roleHourlyRates: "Role hourly rates",
-    hourlyRate: "Hourly rate",
-    beforeEdit: "Before edit",
-    afterEdit: "After edit",
-    before: "Before",
-    after: "After",
-    beforeEvidence: "Before evidence",
-    afterEvidence: "After evidence",
-    provenance: "Provenance",
-    originalDisposition: "Original migration disposition"
-  },
-  axes: {
-    legalGovernanceBoundary: "Legal and governance boundary",
-    procedureFamily: "Procedure family",
-    purchaseArchetype: "Purchase archetype",
-    executionChannel: "Purchase execution channel",
-    systemSupport: "System support",
-    initiatedOn: "Initiated on"
-  },
-  axisValues: {
-    private_policy: "Private-sector procurement policy",
-    public_internal_rules: "Public-sector internal procurement rules",
-    pzp_classic_national: "PZP: classic procurement below EU thresholds",
-    pzp_classic_eu: "PZP: classic procurement at or above EU thresholds",
-    private_competitive: "Private competitive procedure",
-    private_negotiated: "Private negotiated procedure",
-    public_internal_competitive: "Public-sector internal competitive procedure",
-    pzp_basic: "Basic procedure",
-    pzp_open: "Open procedure",
-    pzp_restricted: "Restricted procedure",
-    framework_calloff: "Framework call-off",
-    custom_lawful: "Other lawful procedure",
-    standardized_recurring: "Standardised recurring purchase",
-    incomplete_requirement: "Purchase with an incomplete requirement",
-    complex_service: "Complex service",
-    continuity_critical: "Continuity-critical purchase",
-    capital_investment: "Capital investment",
-    sourcing_event: "Sourcing event",
-    catalog_calloff: "Catalogue call-off",
-    mrp_release: "MRP purchase release",
-    custom: "Other execution channel",
-    manual: "Manual processing",
-    sourcing_platform: "Sourcing platform",
-    transactional_erp: "Transactional ERP/P2P",
-    integrated_source_to_pay: "Integrated source-to-pay"
-  },
-  alternatives: {
-    formalSequential: "Formal sequential alternative",
-    adaptiveCompliant: "Adaptive compliant alternative"
-  },
-  range: {
-    low: "Low",
-    central: "Central",
-    high: "High"
-  },
-  drivers: {
-    role_cost: "Role cost",
-    non_labour_cost: "Non-labour cost",
-    delay_cost: "Delay cost",
-    competition_transfer: "Competition-price transfer",
-    contract_amendment: "Contract amendments",
-    tco: "TCO allocation",
-    informal_bypass: "Off-process purchasing"
-  },
-  assumptions: {
-    contractValue: "Contract value",
-    dailyCostOfInaction: "Daily cost of delay",
-    pathCompetitionDiffers: "Whether competition differs between alternatives",
-    competitionDisadvantagedAlternative: "Alternative with restricted supplier access",
-    competitionTransferRate: "Competition-transfer range",
-    amendmentDifferential: "Amendment frequency difference per contract-year",
-    amendmentContractYears: "Contract years subject to amendments",
-    costPerAmendment: "Cost per amendment",
-    tcoDifferential: "TCO-allocation difference",
-    bypass: "Off-process purchasing"
-  },
-  roles: {
-    requestor: "Business requestor",
-    buyer: "Buyer",
-    lawyer: "Lawyer",
-    finance: "Finance",
-    manager: "Manager",
-    executive: "Executive",
-    unknown: "Other role"
-  },
-  migration: {
-    native: "Native model 2.3 record",
-    exact: "Exactly migrated legacy link",
-    partial: "Partially migrated link after explicit confirmation"
-  },
-  migrationDispositions: {
-    materialised: "Materialised",
-    retained_only: "Retained in the audit only",
-    blocked: "Blocked"
-  },
-  migrationSourceClasses: {
-    post_migration_user_edit: "User edit after migration"
-  },
-  evidenceClasses: {
-    empirical_anchor: "Empirical anchor",
-    verified_postprint: "Verified postprint",
-    official_case: "Official case",
-    practitioner_observation: "Practitioner observation",
-    illustrative_scenario: "Illustrative scenario",
-    research_hypothesis: "Research hypothesis",
-    retained_legacy_assumption: "Retained model 2.2.2 assumption",
-    user_input: "User-supplied input",
-    legal_rule: "Legal rule"
-  },
-  words: {
-    yes: "yes",
-    no: "no",
-    included: "included",
-    notMonetized: "not monetised",
-    noEvidenceIds: "no evidence identifiers",
-    notApplicable: "not applicable",
-    noPostMigrationEdits: "No post-migration edits"
-  },
-  sign: {
-    positive: (amount) => `The formal sequential alternative costs ${amount} more.`,
-    negative: (amount) => `The formal sequential alternative costs ${amount} less.`,
-    zero: "Both alternatives have the same central total cost.",
-    crossingZero: "The outer range crosses zero. This alone does not prove a sign reversal under shared assumptions."
-  },
-  date: (day, month, year) => `${day} ${month} ${year}`,
-  months: {
-    "01": "January",
-    "02": "February",
-    "03": "March",
-    "04": "April",
-    "05": "May",
-    "06": "June",
-    "07": "July",
-    "08": "August",
-    "09": "September",
-    "10": "October",
-    "11": "November",
-    "12": "December"
-  }
-};
-var researchExportV2T = {
-  pl: researchExportV2Pl,
-  en: researchExportV2En
-};
-var modelOverviewPl = {
-  metadata: {
-    title: "Dokumentacja modelu ProcuraCost",
-    description: "Jak ProcuraCost liczy koszt dwóch przebiegów tego samego zakupu: zasady obliczeń, źródła i ograniczenia."
-  },
-  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion}`,
-  title: "Centrum badawcze",
-  intro: "Tu można prześledzić zasady obliczeń, źródła, ograniczenia i materiały potrzebne do odtworzenia modelu 2.3. ProcuraCost nie wybiera procedury za użytkownika i nie zakłada kierunku różnicy kosztu.",
-  groups: {
-    contract: {
-      eyebrow: "Co model liczy, a czego nie",
-      title: "Co model liczy i na jakich warunkach",
-      items: {
-        assumptions: {
-          title: "Założenia",
-          body: "Wersjonowane parametry, zakresy i status dowodowy każdej wartości."
-        },
-        methodology: {
-          title: "Metoda obliczeń",
-          body: "Jak dane wejściowe są sprawdzane, przeliczane i zapisywane w wyniku."
-        },
-        evidence: {
-          title: "Mechanizmy i źródła",
-          body: "Jawne rozdzielenie twierdzeń źródłowych, założeń i wyników modelu."
-        }
-      }
-    },
-    reproducibility: {
-      eyebrow: "Badanie i replikacja",
-      title: "Od hipotezy do odtworzonego wyniku",
-      items: {
-        paper: {
-          title: "Agenda i artykuł badawczy",
-          body: "Pytania, hipotezy i granice wnioskowania empirycznego."
-        },
-        repository: {
-          title: "Kod i pakiet replikacyjny",
-          body: "Publiczna implementacja, testy oraz pliki wynikowe modelu 2.3."
-        }
-      }
-    },
-    context: {
-      eyebrow: "Kontekst zastosowania",
-      title: "Materiały poza rachunkiem kosztu",
-      items: {
-        practice: {
-          title: "Materiał praktyczny",
-          body: "Pytania o miejsca, w których proces się zacina, wymagania, odpowiedzialność i korzystanie z systemu."
-        },
-        team: {
-          title: "Zespół",
-          body: "Role i kompetencje osób rozwijających projekt."
-        }
-      }
-    }
-  },
-  sections: {
-    legalBoundary: {
-      label: "01 / wspólna granica",
-      title: "Ramy prawne i ład zakupowy",
-      body: "Obie alternatywy korzystają z tej samej rodziny procedury, daty wszczęcia i reguł prawnych. Obowiązkowe terminy PZP są zablokowane, udokumentowane i identyczne po obu stronach porównania."
-    },
-    workflowDesign: {
-      label: "02 / dwa projekty",
-      title: "Przebieg procesu i konstrukcja umowy",
-      body: "Każda alternatywa ma własną mapę czynności i zależności oraz zakresy czasu pracy, oczekiwania i kosztów innych niż praca. Konstrukcja umowy pozostaje osobnym wymiarem i nie jest zastępowana etykietą technologii."
-    },
-    costRecord: {
-      label: "03 / jawny rachunek",
-      title: "Rekord kosztu i pokrycia",
-      body: "Silnik sumuje koszt pracy ról, koszty inne niż praca, koszt zwłoki oraz elementy umowy wycenione w złotych. Rekord pokazuje też czynniki nieobjęte wyceną i źródło każdego założenia."
-    },
-    evidenceBoundary: {
-      label: "04 / granica wnioskowania",
-      title: "Założenia, źródła i obserwacje praktyczne",
-      body: "Dowody zewnętrzne, założenia przeniesione i obserwacje praktyczne mają odrębne statusy. Materiał Procurement&Beyond pomaga projektować pytania o wdrożenie, ale nie ustala parametrów ani zakresów modelu kosztowego."
-    }
-  },
-  rangeTitle: "Jak czytać wynik",
-  rangeDisclosure: "Delta oznacza koszt alternatywy formalnej i sekwencyjnej pomniejszony o koszt alternatywy adaptacyjnej i zgodnej. Zakres niski, centralny i wysoki wynika z zakresu założeń, a nie z oszacowania prawdopodobieństwa. Zewnętrzny zakres łączy przeciwne krańce kosztów obu wariantów. Przecięcie zera nie dowodzi zmiany znaku przy wspólnych założeniach.",
-  actionsTitle: "Materiały do decyzji",
-  actions: {
-    assumptions: "Rejestr założeń",
-    methodology: "Metoda obliczeń",
-    evidence: "Mechanizmy i źródła",
-    practice: "Procurement&Beyond, odcinek 8"
-  }
-};
-var modelOverviewEn = {
-  metadata: {
-    title: "Procurement cost model documentation | ProcuraCost",
-    description: "Calculation contract, evidence boundary and limitations of the ProcuraCost procurement cost model: what is calculated and where each value comes from."
-  },
-  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion}`,
-  title: "Research centre",
-  intro: "Trace the calculation contract, evidence, limitations and materials needed to reproduce model 2.3. ProcuraCost does not select a procedure for the user or assume the direction of the cost difference.",
-  groups: {
-    contract: {
-      eyebrow: "Model contract",
-      title: "What the model calculates and under which conditions",
-      items: {
-        assumptions: {
-          title: "Assumptions",
-          body: "Versioned parameters, ranges and the evidence status of each value."
-        },
-        methodology: {
-          title: "Calculation method",
-          body: "How the inputs are checked, calculated and recorded with the result."
-        },
-        evidence: {
-          title: "Mechanisms and evidence",
-          body: "An explicit separation of source claims, assumptions and model outputs."
-        }
-      }
-    },
-    reproducibility: {
-      eyebrow: "Research and replication",
-      title: "From hypothesis to reproduced result",
-      items: {
-        paper: {
-          title: "Research agenda and paper",
-          body: "Questions, hypotheses and the limits of empirical inference."
-        },
-        repository: {
-          title: "Code and replication package",
-          body: "The public implementation, tests and deterministic model 2.3 artefacts."
-        }
-      }
-    },
-    context: {
-      eyebrow: "Application context",
-      title: "Materials outside the cost calculation",
-      items: {
-        practice: {
-          title: "Practitioner material",
-          body: "Questions about process friction, requirements, accountability and adoption."
-        },
-        team: {
-          title: "Team",
-          body: "The roles and competencies of the people developing the project."
-        }
-      }
-    }
-  },
-  sections: {
-    legalBoundary: {
-      label: "01 / shared boundary",
-      title: "Legal and governance boundary",
-      body: "Both alternatives use the same procedure family, initiation date and legal rules. Mandatory PZP periods are locked, documented and identical on both sides of the comparison."
-    },
-    workflowDesign: {
-      label: "02 / two designs",
-      title: "Workflow and contract design",
-      body: "Each alternative has its own map of activities, dependencies, effort, waiting and non-labour cost. Contract design remains a separate dimension and is not replaced by a technology label."
-    },
-    costRecord: {
-      label: "03 / explicit calculation",
-      title: "Cost and coverage record",
-      body: "The engine adds role effort, non-labour cost, delay cost and only explicitly monetised contract dimensions. The record also identifies factors outside monetisation and the source of each assumption."
-    },
-    evidenceBoundary: {
-      label: "04 / inference boundary",
-      title: "Assumptions, sources and practitioner observations",
-      body: "External evidence, retained assumptions and practitioner observations have separate statuses. Procurement&Beyond material informs implementation questions but does not set cost-model parameters or ranges."
-    }
-  },
-  rangeTitle: "How to read the result",
-  rangeDisclosure: "Delta is the cost of the formal sequential alternative minus the cost of the adaptive compliant alternative. Low, central and high values form a declared scenario stress range, not a probability estimate. The outer range combines opposite endpoints of the two alternatives. Crossing zero alone does not establish a sign reversal under shared assumptions.",
-  actionsTitle: "Decision materials",
-  actions: {
-    assumptions: "Assumptions register",
-    methodology: "Calculation method",
-    evidence: "Mechanisms and evidence",
-    practice: "Procurement&Beyond episode 8"
-  }
-};
-var methodologyOverviewPl = {
-  metadata: {
-    title: "Metodologia porównania kosztów przetargu | ProcuraCost",
-    description: "Deterministyczna metoda porównania formalnej procedury sekwencyjnej i adaptacyjnego przebiegu zgodnego z PZP. Jawne założenia i zablokowane terminy prawne."
-  },
-  eyebrow: `Metodologia / model ${MODEL_V2_METADATA.modelVersion}`,
-  title: "Metoda porównania bez zaszytego kierunku wyniku",
-  intro: "Model rozdziela zgodność prawną, projekt przebiegu procesu, konstrukcję umowy, kanał realizacji i wsparcie systemowe. Każda z tych decyzji pozostaje widoczna w rekordzie.",
-  steps: [
-    {
-      title: "Ustal wspólną granicę",
-      body: "Wybierz ramy prawne i ład zakupowy, rodzinę procedury oraz datę wszczęcia. Kontekst spoza obsługiwanego zakresu jest odrzucany, a nie uzupełniany domysłem."
-    },
-    {
-      title: "Zaprojektuj obie mapy",
-      body: "Dla każdej alternatywy zdefiniuj czynności, poprzedniki, pracę aktywną, oczekiwanie, role i koszty inne niż praca. Czas wynika z najdłuższej ścieżki w grafie zależności."
-    },
-    {
-      title: "Zablokuj reguły prawne",
-      body: "Wymagane terminy są rozwiązywane z wersjonowanego zbioru reguł, mają jawne pochodzenie i nie podlegają skróceniu przez wsparcie systemowe."
-    },
-    {
-      title: "Oblicz każdą alternatywę",
-      body: "Koszt całkowity obejmuje pracę ról, koszty inne niż praca, iloczyn czasu i dziennego kosztu zwłoki oraz jawnie wycenione elementy umowy."
-    },
-    {
-      title: "Zapisz granice wyniku",
-      body: "Rekord decyzji zachowuje osie, oba projekty, informacje o tym, co jest wycenione, a co nie, założenia, źródła, pochodzenie prawne i historię migracji."
-    }
-  ],
-  examplesTitle: "Kiedy adaptacja wnosi wartość, a kiedy nie jest potrzebna",
-  examplesIntro: "Scenariusze są przykładami mechanizmów, nie rekomendacjami ani dowodem wyniku. Pokazują warunki, które należy sprawdzić przed zaprojektowaniem przebiegu zakupu.",
-  exampleGroups: {
-    adaptiveUse: {
-      title: "Warunki uzasadniające pracę adaptacyjną",
-      items: [
-        {
-          scenarioId: "erp_transformation_discovery",
-          title: "Transformacja ERP z niepełnym wymaganiem",
-          body: "Iteracyjne rozpoznanie integracji i potrzeb użytkowników ma sens, gdy rozwiązania docelowego nie da się rzetelnie opisać przed kontaktem z rynkiem."
-        },
-        {
-          scenarioId: "logistics_service_redesign",
-          title: "Przeprojektowanie usługi logistycznej",
-          body: "Adaptacja pomaga, gdy model operacyjny, SLA i podział odpowiedzialności wymagają wspólnej weryfikacji. Sam scenariusz nie przesądza o niższym koszcie."
-        },
-        {
-          scenarioId: "public_it_open_with_market_consultation",
-          title: "Publiczne IT z wstępnymi konsultacjami rynkowymi",
-          body: "Konsultacje mogą doprecyzować potrzebę przed przetargiem nieograniczonym. Ustawowe terminy składania ofert i obowiązkowe terminy przed zawarciem umowy pozostają jednakowe dla obu alternatyw."
-        },
-        {
-          scenarioId: "discovery_solution_codesign",
-          title: "Współprojektowanie rozwiązania",
-          body: "Uczenie się z rynkiem może celowo zwiększyć czas i nakład pracy. Jest uzasadnione tylko wtedy, gdy wartość informacji przewyższa koszt tej dodatkowej pracy."
-        }
-      ]
-    },
-    stableUse: {
-      title: "Warunki, w których dodatkowa adaptacja nie rozwiązuje problemu",
-      items: [
-        {
-          scenarioId: "stable_private_standard_service",
-          title: "Stabilna usługa standardowa",
-          body: "Przy znanym wymaganiu i powtarzalnym rynku najpierw należy uprościć przebieg i kontrolę, zamiast dodawać etap rozpoznania bez wskazanego ryzyka."
-        },
-        {
-          scenarioId: "stable_capex_replacement",
-          title: "Odtworzeniowa inwestycja CAPEX",
-          body: "Znana specyfikacja i istotne bramki inwestycyjne mogą uzasadniać sekwencyjne decyzje. Wsparcie systemowe nie usuwa wartości kontroli właścicielskiej."
-        },
-        {
-          scenarioId: "catalog_calloff_control / mrp_release_control",
-          title: "Realizacja z katalogu albo MRP",
-          body: "Dostawca, cena i warunki są już uzgodnione w umowie. Właściwym problemem jest sprawna realizacja transakcji i obsługa wyjątków, nie ponowne projektowanie postępowania zakupowego."
-        }
-      ]
-    }
-  },
-  deltaTitle: "Tożsamość porównania",
-  deltaIdentity: "ΔC = koszt alternatywy formalnej i sekwencyjnej − koszt alternatywy adaptacyjnej i zgodnej",
-  deltaExplanation: "Zamiana alternatyw odwraca znak delty i jej zewnętrzny zakres. Test nie narzuca liczby przypadków po żadnej stronie zera.",
-  rangeBoundary: "Zakres niski, centralny i wysoki jest deklarowanym zakresem scenariusza, nie przedziałem ufności ani prognozą prawdopodobieństwa.",
-  legalTitle: "Granica prawna",
-  legalBoundary: "Model obsługuje wskazane zakupy klasyczne. Konteksty sektorowe oraz obronności i bezpieczeństwa są celowo odrzucane. Dobór procedury szczególnej nadal wymaga oceny przesłanek przez właściwą osobę.",
-  practitionerTitle: "Granica materiału praktycznego",
-  practitionerBoundary: "Obserwacje z Procurement&Beyond, odcinek 8, wspierają pytania o miejsca, w których proces się zacina, ciągłość odpowiedzialności, wymagania, TCO i odpowiedzialną automatyzację. Nie są dowodem skuteczności wdrożeń i nie kalibrują modelu kosztowego.",
-  actions: {
-    model: "Model i założenia",
-    calculator: "Kalkulator",
-    practice: "Materiał praktyczny",
-    research: "Artykuł badawczy i bibliografia"
-  }
-};
-var methodologyOverviewEn = {
-  metadata: {
-    title: "Procurement cost comparison methodology | ProcuraCost",
-    description: "A deterministic method for comparing a formal sequential procurement procedure with an adaptive compliant workflow. Explicit assumptions, locked legal periods."
-  },
-  eyebrow: `Methodology / model ${MODEL_V2_METADATA.modelVersion}`,
-  title: "A comparison method without a built-in result direction",
-  intro: "The model separates legal compliance, procurement workflow design, contract design, execution channel and system support. Each decision remains visible in the record.",
-  steps: [
-    {
-      title: "Set the shared boundary",
-      body: "Select the legal and governance boundary, procedure family and initiation date. Context outside the supported scope is rejected rather than completed by assumption."
-    },
-    {
-      title: "Design both maps",
-      body: "For each alternative, define activities, predecessors, active work, waiting, roles and non-labour cost. Duration follows the longest path through the dependency graph."
-    },
-    {
-      title: "Lock legal rules",
-      body: "Required periods are resolved from a versioned ruleset, retain explicit provenance and cannot be shortened by system support."
-    },
-    {
-      title: "Calculate each alternative",
-      body: "Total cost comprises role effort, non-labour cost, elapsed time multiplied by the declared daily cost of inaction, and explicitly priced contract-design elements."
-    },
-    {
-      title: "Record the result boundary",
-      body: "The decision record preserves axes, both designs, monetisation coverage, non-monetised dimensions, assumptions, sources, legal provenance and migration history."
-    }
-  ],
-  examplesTitle: "When adaptation adds value and when it is unnecessary",
-  examplesIntro: "The scenarios illustrate mechanisms rather than recommendations or observed outcomes. They show conditions to test before designing the procurement workflow.",
-  exampleGroups: {
-    adaptiveUse: {
-      title: "Conditions that justify adaptive work",
-      items: [
-        {
-          scenarioId: "erp_transformation_discovery",
-          title: "ERP transformation with an incomplete requirement",
-          body: "Iterative discovery of integrations and user needs is relevant when the target solution cannot be specified responsibly before market engagement."
-        },
-        {
-          scenarioId: "logistics_service_redesign",
-          title: "Logistics service redesign",
-          body: "Adaptation helps when the operating model, service levels and allocation of responsibility need joint validation. The scenario does not establish lower cost."
-        },
-        {
-          scenarioId: "public_it_open_with_market_consultation",
-          title: "Public IT with preliminary market consultation",
-          body: "Consultation can clarify the need before an open procedure. Statutory submission and standstill periods remain identical for both alternatives."
-        },
-        {
-          scenarioId: "discovery_solution_codesign",
-          title: "Solution co-design",
-          body: "Learning with the market can deliberately add time and effort. It is justified only when the value of information exceeds the cost of that additional work."
-        }
-      ]
-    },
-    stableUse: {
-      title: "Conditions where more adaptation does not address the problem",
-      items: [
-        {
-          scenarioId: "stable_private_standard_service",
-          title: "Stable standard service",
-          body: "With a known requirement and repeatable market, simplify workflow and controls before adding discovery without a defined risk."
-        },
-        {
-          scenarioId: "stable_capex_replacement",
-          title: "Replacement capital investment",
-          body: "A known specification and material investment gates may justify sequential decisions. System support does not remove the value of accountable control."
-        },
-        {
-          scenarioId: "catalog_calloff_control / mrp_release_control",
-          title: "Catalogue or MRP execution",
-          body: "Supplier, price and terms are already contracted. The relevant problem is efficient transaction execution and exception handling, not redesigning sourcing."
-        }
-      ]
-    }
-  },
-  deltaTitle: "Comparison identity",
-  deltaIdentity: "ΔC = cost of the formal sequential alternative − cost of the adaptive compliant alternative",
-  deltaExplanation: "Swapping the alternatives reverses the delta and its outer range. The test imposes no quota on either side of zero.",
-  rangeBoundary: "Low, central and high values form a declared scenario range, not a confidence interval or probability forecast.",
-  legalTitle: "Legal boundary",
-  legalBoundary: "The model supports the stated classic procurement contexts. Sectoral, defence and security contexts fail closed. Selecting a special procedure still requires assessment of its legal grounds by an authorised person.",
-  practitionerTitle: "Practitioner-material boundary",
-  practitionerBoundary: "Observations from Procurement&Beyond episode 8 inform questions about process friction, ownership, requirements, TCO and responsible automation. They are not evidence of implementation effectiveness and do not calibrate the cost model.",
-  actions: {
-    model: "Model and assumptions",
-    calculator: "Calculator",
-    practice: "Practitioner material",
-    research: "Working paper and references"
-  }
-};
-var decisionRecordPl = {
-  eyebrow: "Zapis porównania",
-  sections: {
-    summary: "Różnica kosztu i zakres",
-    alternatives: "Porównywane alternatywy",
-    drivers: "Analiza czynników kosztowych",
-    coverage: "Zakres monetyzacji",
-    assumptions: "Założenia rekordu",
-    evidence: "Pochodzenie i dowody",
-    internalEvidence: "Wewnętrzne pochodzenie map przebiegu",
-    externalEvidence: "Dowody zewnętrzne",
-    reference: "Porównanie ze scenariuszem referencyjnym",
-    actions: "Eksport i nota metodologiczna"
-  },
-  delta: {
-    identity: "Koszt formalnej ścieżki sekwencyjnej minus koszt adaptacyjnej ścieżki zgodnej z ramami",
-    centralLabel: "Centralna różnica kosztu",
-    withoutDelay: "Różnica bez kosztu zwłoki",
-    delaySensitivity: "Wrażliwość na dzienny koszt zwłoki",
-    delaySensitivityNote: "Centralne czasy i pozostałe koszty pozostają stałe; zmienia się wyłącznie dzienny koszt zwłoki.",
-    outerRangeLabel: "Zewnętrzny zakres różnicy",
-    positive: "Formalna ścieżka sekwencyjna ma wyższy centralny koszt elementów objętych modelem.",
-    negative: "Adaptacyjna ścieżka zgodna z ramami ma wyższy centralny koszt elementów objętych modelem.",
-    zero: "Centralne koszty elementów objętych modelem są równe.",
-    crossing: "Zewnętrzny zakres obejmuje wartości ujemne i dodatnie. To konserwatywna granica różnicy, a nie dowód zmiany znaku przy wspólnych założeniach dla obu wariantów.",
-    touching: "Zewnętrzny zakres dochodzi do zera. Dopuszcza równość kosztów, ale nie obejmuje obu znaków.",
-    stable: "Znak jest stabilny w podanych zakresach. Nie jest to dowód statystyczny."
-  },
-  alternatives: {
-    total: "Koszt elementów objętych modelem",
-    duration: "Czas ścieżki krytycznej",
-    days: "dni",
-    stepCount: "Liczba kroków procesu",
-    lockCount: "Zablokowane obowiązkowe oczekiwania",
-    steps: "Kroki przebiegu procesu",
-    userLabel: "Nazwa nadana przez użytkownika",
-    baseLabel: "Nazwa projektu bazowego"
-  },
-  drivers: {
-    formal: "Formalna ścieżka sekwencyjna",
-    adaptive: "Adaptacyjna ścieżka zgodna z ramami",
-    contribution: "Wkład w różnicę kosztu",
-    directionFormal: "Ten czynnik zwiększa centralną różnicę po stronie formalnej ścieżki sekwencyjnej.",
-    directionAdaptive: "Ten czynnik zwiększa centralną różnicę po stronie adaptacyjnej ścieżki zgodnej z ramami.",
-    directionEqual: "Ten czynnik nie zmienia centralnej różnicy między alternatywami.",
-    pairedCaption: "Składniki różnicy i sparowane przypadki",
-    component: "Składnik",
-    contractCost: "Koszt umowy",
-    pairedTotal: "Suma sparowanych przypadków",
-    pairedCaveat: "Sparowane przypadki trzymają stawki i dzienny koszt zwłoki na tym samym poziomie dla obu wariantów. Wiersz zwłoki to różnica dni razy zadeklarowany koszt dnia, którego model nie weryfikuje. To rachunek przy założeniach, nie wynik empiryczny.",
-    delayShare: (share) => `Udział zwłoki w centralnej różnicy: ${share}.`
-  },
-  coverage: {
-    included: "Ujęte w sumie pieniężnej",
-    nonMonetized: "Raportowane bez monetyzacji",
-    contributionRange: "Zakres wkładu w różnicę kosztu",
-    evidenceClasses: "Klasy źródeł",
-    evidenceIdentifiers: "Identyfikatory dowodów",
-    noEvidenceIdentifiers: "Brak identyfikatorów dowodów"
-  },
-  assumptions: {
-    summary: (retained, userSupplied) => `Przeniesione założenia: ${retained}. Wartości podane przez użytkownika: ${userSupplied}.`,
-    context: "Wspólny kontekst zakupu",
-    economics: "Założenia ekonomiczne",
-    designs: "Projekty alternatyw",
-    roleRates: "Stawki godzinowe ról",
-    evidenceClass: "Klasa źródła",
-    pathCompetitionDiffers: "Czy konkurencja cenowa różni się między alternatywami",
-    competitionTransferNotApplicable: "Zakres transferu konkurencji nie ma zastosowania",
-    yes: "tak",
-    no: "nie"
-  },
-  evidence: {
-    supported: "Zakres wspierany przez źródło",
-    unsupported: "Czego źródło nie wspiera",
-    population: "Jurysdykcja lub populacja",
-    source: "Źródło",
-    publisher: "Wydawca",
-    constructs: "Konstrukty użyte w tym rekordzie",
-    openSource: "Otwórz źródło w nowej karcie",
-    externalLink: (title) => `${title}. Otwiera się w nowej karcie.`,
-    constructsById: {
-      workflow_duration: "czas przebiegu procesu",
-      role_effort: "nakład pracy ról",
-      problem_definition: "zdefiniowanie problemu",
-      market_consultation: "konsultacje rynkowe",
-      modular_contracting: "modułowa konstrukcja umowy",
-      supplier_access: "dostęp dostawców",
-      competition_transfer: "transfer konkurencji cenowej",
-      contract_adaptability: "zdolność dostosowania umowy",
-      contract_amendment: "aneksowanie umowy",
-      tco: "całkowity koszt posiadania",
-      informal_bypass: "zakup poza zatwierdzonym procesem",
-      innovation_procurement: "zamówienia innowacyjne"
-    }
-  },
-  reference: {
-    subtitle: (denominator, unit) => `Wszystkie przedziały używają jednej skali symetrycznej względem zera. Jej granica wynosi ${denominator} ${unit}.`,
-    low: "Niski",
-    central: "Centralny",
-    high: "Wysoki",
-    active: "Aktywny scenariusz",
-    other: "Scenariusz referencyjny",
-    accessibleRange: (scenario, low, central, high, unit) => `${scenario}. Niski: ${low} ${unit}. Centralny: ${central} ${unit}. Wysoki: ${high} ${unit}.`
-  },
-  actions: {
-    researchLabel: "Pliki rekordu do analizy",
-    downloadPdf: "Pobierz PDF",
-    downloadJson: "Pobierz JSON",
-    downloadCsv: "Pobierz CSV",
-    downloadMarkdown: "Pobierz Markdown",
-    generatingPdf: "Tworzenie PDF",
-    pdfError: "Nie udało się utworzyć PDF. Sprawdź połączenie i spróbuj ponownie.",
-    methodology: "Rekord przedstawia deterministyczne wyniki i zadeklarowane zakresy modelu 2.3. Nie stanowi rekomendacji ani dowodu statystycznego."
-  },
-  resultBar: {
-    regionLabel: "Ostatnie obliczenie",
-    currentLabel: "Wynik bieżących założeń",
-    staleLabel: "Wynik poprzednich założeń",
-    deltaLabel: "Różnica centralna",
-    rangeLabel: "Zewnętrzny zakres różnicy",
-    elapsedLabel: "Czas trwania",
-    daysUnit: "dni",
-    staleNote: "Założenia zmieniły się od tego obliczenia. Przelicz, aby zaktualizować zapis porównania.",
-    recalculate: "Przelicz",
-    openRecord: "Otwórz pełny zapis porównania"
-  }
-};
-var decisionRecordEn = {
-  eyebrow: "Decision record",
-  sections: {
-    summary: "Cost difference and range",
-    alternatives: "Compared alternatives",
-    drivers: "Cost-driver analysis",
-    coverage: "Monetisation coverage",
-    assumptions: "Record assumptions",
-    evidence: "Provenance and evidence",
-    internalEvidence: "Internal workflow provenance",
-    externalEvidence: "External evidence",
-    reference: "Reference scenario comparison",
-    actions: "Exports and methodology note"
-  },
-  delta: {
-    identity: "Formal sequential total minus adaptive compliant total",
-    centralLabel: "Central cost difference",
-    withoutDelay: "Difference excluding delay cost",
-    delaySensitivity: "Sensitivity to daily delay cost",
-    delaySensitivityNote: "Central durations and other costs remain fixed; only the daily delay cost changes.",
-    outerRangeLabel: "Outer difference range",
-    positive: "The formal sequential total is higher at the central assumptions.",
-    negative: "The adaptive compliant total is higher at the central assumptions.",
-    zero: "The central totals are equal.",
-    crossing: "The outer range crosses zero. This conservative bound does not prove that the sign reverses when both alternatives use the same shared assumptions.",
-    touching: "The outer range reaches zero. It permits equal costs but does not contain both signs.",
-    stable: "The sign is stable within the declared ranges; this is not statistical evidence."
-  },
-  alternatives: {
-    total: "Cost of modelled elements",
-    duration: "Critical-path duration",
-    days: "days",
-    stepCount: "Process step count",
-    lockCount: "Locked mandatory waits",
-    steps: "Procurement workflow steps",
-    userLabel: "User-supplied name",
-    baseLabel: "Base-design name"
-  },
-  drivers: {
-    formal: "Formal sequential alternative",
-    adaptive: "Adaptive compliant alternative",
-    contribution: "Contribution to the cost difference",
-    directionFormal: "This driver increases the central difference on the formal sequential side.",
-    directionAdaptive: "This driver increases the central difference on the adaptive compliant side.",
-    directionEqual: "This driver does not change the central difference between the alternatives.",
-    pairedCaption: "Difference components and paired cases",
-    component: "Component",
-    contractCost: "Contract cost",
-    pairedTotal: "Paired-case total",
-    pairedCaveat: "Paired cases hold rates and the daily cost of delay at the same level for both alternatives. The delay row is the difference in days multiplied by the declared daily cost, which the model does not verify. This is a calculation under assumptions, not an empirical result.",
-    delayShare: (share) => `Share of the central difference attributable to delay: ${share}.`
-  },
-  coverage: {
-    included: "Included in the monetary total",
-    nonMonetized: "Reported but not monetised",
-    contributionRange: "Contribution range for the cost difference",
-    evidenceClasses: "Source classes",
-    evidenceIdentifiers: "Evidence identifiers",
-    noEvidenceIdentifiers: "No evidence identifiers"
-  },
-  assumptions: {
-    summary: (retained, userSupplied) => `Retained assumptions: ${retained}. User-supplied values: ${userSupplied}.`,
-    context: "Shared purchasing context",
-    economics: "Economic assumptions",
-    designs: "Alternative designs",
-    roleRates: "Role hourly rates",
-    evidenceClass: "Source class",
-    pathCompetitionDiffers: "Whether price competition differs between alternatives",
-    competitionTransferNotApplicable: "The competition-transfer range is not applicable",
-    yes: "yes",
-    no: "no"
-  },
-  evidence: {
-    supported: "Claim supported by the source",
-    unsupported: "What the source does not support",
-    population: "Jurisdiction or population",
-    source: "Source",
-    publisher: "Publisher",
-    constructs: "Constructs used in this record",
-    openSource: "Open source in a new tab",
-    externalLink: (title) => `${title}. Opens in a new tab.`,
-    constructsById: {
-      workflow_duration: "workflow duration",
-      role_effort: "role effort",
-      problem_definition: "problem definition",
-      market_consultation: "market consultation",
-      modular_contracting: "modular contracting",
-      supplier_access: "supplier access",
-      competition_transfer: "price-competition transfer",
-      contract_adaptability: "contract adaptability",
-      contract_amendment: "contract amendment",
-      tco: "total cost of ownership",
-      informal_bypass: "off-process purchasing",
-      innovation_procurement: "innovation procurement"
-    }
-  },
-  reference: {
-    subtitle: (denominator, unit) => `Every interval uses one zero-centred scale with a ${denominator} ${unit} outer bound.`,
-    low: "Low",
-    central: "Central",
-    high: "High",
-    active: "Active scenario",
-    other: "Reference scenario",
-    accessibleRange: (scenario, low, central, high, unit) => `${scenario}. Low: ${low} ${unit}. Central: ${central} ${unit}. High: ${high} ${unit}.`
-  },
-  actions: {
-    researchLabel: "Record files for analysis",
-    downloadPdf: "Download PDF",
-    downloadJson: "Download JSON",
-    downloadCsv: "Download CSV",
-    downloadMarkdown: "Download Markdown",
-    generatingPdf: "Generating PDF",
-    pdfError: "The PDF could not be created. Check the connection and try again.",
-    methodology: "The record reports deterministic results and declared model 2.3 ranges. It is neither a recommendation nor statistical evidence."
-  },
-  resultBar: {
-    regionLabel: "Last calculation",
-    currentLabel: "Result for the current assumptions",
-    staleLabel: "Result for the previous assumptions",
-    deltaLabel: "Central difference",
-    rangeLabel: "Outer difference range",
-    elapsedLabel: "Elapsed time",
-    daysUnit: "days",
-    staleNote: "The assumptions have changed since this calculation. Recalculate to update the decision record.",
-    recalculate: "Recalculate",
-    openRecord: "Open the full decision record"
-  }
-};
-var decisionRecordT = {
-  pl: decisionRecordPl,
-  en: decisionRecordEn
-};
-var suitabilityPl = {
-  badge: "Porównanie warunków",
-  title: "Warunki zastosowania procedur zakupowych",
-  metadataTitle: "Warunki zastosowania procedur PZP: ProcuraCost",
-  metadataDescription: "Równorzędne rodziny procedur przetargowych, obowiązkowe terminy PZP i warunki do potwierdzenia dla zadeklarowanego kontekstu zakupu.",
-  intro: "Pokazuje warunki każdej dopuszczalnej ścieżki. Nie wskazuje najlepszej.",
-  neutralityNote: "Kolejność na liście ma wyłącznie znaczenie techniczne. Każda rodzina ma ten sam status, a wynik nie zastępuje analizy prawnej.",
-  visualSteps: ["Deklaracja", "Granica prawna", "Równy status"],
-  formTitle: "Deklarowany kontekst zakupu",
-  fields: {
-    boundary: "Ramy prawne i ład zakupowy",
-    archetype: "Archetyp zakupu",
-    channel: "Kanał realizacji zakupu",
-    support: "Wsparcie systemowe",
-    initiatedOn: "Data wszczęcia",
-    buyerRegime: "Rodzaj zamawiającego",
-    procurementObject: "Przedmiot zamówienia",
-    communicationMethod: "Sposób komunikacji"
-  },
-  options: {
-    boundary: {
-      private_policy: "Polityka zakupowa sektora prywatnego",
-      public_internal_rules: "Wewnętrzne zasady zakupowe sektora publicznego",
-      pzp_classic_national: "PZP: zamówienia klasyczne poniżej progów unijnych",
-      pzp_classic_eu: "PZP: zamówienia klasyczne od progów unijnych"
-    },
-    archetype: {
-      standardized_recurring: "Zakup standaryzowany i powtarzalny",
-      incomplete_requirement: "Zakup z niepełnym wymaganiem",
-      complex_service: "Złożona usługa",
-      continuity_critical: "Zakup krytyczny dla ciągłości działania",
-      capital_investment: "Inwestycja kapitałowa"
-    },
-    channel: {
-      sourcing_event: "Postępowanie sourcingowe",
-      catalog_calloff: "Zamówienie z katalogu",
-      mrp_release: "Zlecenie zakupu z MRP",
-      custom: "Inny kanał realizacji"
-    },
-    support: {
-      manual: "Obsługa ręczna",
-      sourcing_platform: "Platforma sourcingowa",
-      transactional_erp: "Transakcyjny moduł ERP/P2P",
-      integrated_source_to_pay: "Zintegrowane Source-to-Pay"
-    },
-    buyerRegime: {
-      classic: "Zamawiający klasyczny",
-      sectoral: "Zamawiający sektorowy",
-      defence_security: "Obronność i bezpieczeństwo"
-    },
-    procurementObject: {
-      supplies_services: "Dostawy lub usługi",
-      works: "Roboty budowlane"
-    },
-    communicationMethod: {
-      electronic: "Komunikacja elektroniczna",
-      other: "Inny sposób komunikacji"
-    }
-  },
-  submit: "Porównaj warunki zastosowania",
-  resultsTitle: "Równorzędny zbiór procedur objętych modelem",
-  resultsIntro: "Każdy wiersz ma ten sam status. Różnice dotyczą warunków zastosowania i obowiązkowych terminów.",
-  equalStatus: "Równorzędny kandydat",
-  candidateCount: (count) => `Liczba rodzin procedur: ${count}`,
-  criteriaTitle: "Warunki oceny",
-  conditionsTitle: "Do potwierdzenia w organizacji",
-  limitationsTitle: "Ograniczenia",
-  legalWaitsTitle: "Obowiązkowe terminy prawne objęte regułami modelu",
-  noLegalWaits: "Model nie przypisuje tej rodzinie obowiązkowego terminu ustawowego.",
-  waitDays: (days) => `${days} dni kalendarzowych`,
-  waitLabels: {
-    "model.legal.pzpBasic.bidSubmission": "Minimalny termin składania ofert",
-    "model.legal.pzpBasic.standstill": "Okres przed zawarciem umowy",
-    "model.legal.pzpOpen.bidSubmission": "Minimalny termin składania ofert",
-    "model.legal.pzpOpen.standstill": "Okres przed zawarciem umowy",
-    "model.legal.pzpRestricted.requestToParticipate": "Minimalny termin składania wniosków",
-    "model.legal.pzpRestricted.bidSubmission": "Minimalny termin składania ofert",
-    "model.legal.pzpRestricted.standstill": "Okres przed zawarciem umowy"
-  },
-  withheldTitle: "Procedury wymagające odrębnej oceny przesłanek",
-  withheldIntro: "Nie są kandydatami w tym porównaniu, ponieważ formularz nie zbiera przesłanek szczególnych wymaganych do ich zastosowania.",
-  methodTitle: "Granice metody",
-  outOfScopeTitle: "Porównanie wstrzymane",
-  outOfScopeIntro: "Dla tej deklaracji model nie tworzy zbioru procedur. Sprawdź zakres reguł i kompletność danych.",
-  liveReady: (count) => `Porównanie gotowe. Liczba rodzin procedur: ${count}.`,
-  liveOutOfScope: "Porównanie wstrzymane dla zadeklarowanego profilu.",
-  unavailableText: "Opis niedostępny w tej wersji językowej.",
-  states: {
-    condition_present: "Warunek zadeklarowany",
-    condition_to_verify: "Warunek do weryfikacji",
-    not_assessed: "Poza oceną"
-  },
-  criterionLabels: {
-    legal_boundary: "Granica prawna",
-    requirement_definition: "Definicja potrzeby",
-    competition_access: "Dostęp do konkurencji",
-    execution_channel: "Kanał realizacji",
-    workflow_learning: "Uczenie w przebiegu procesu",
-    system_support: "Wsparcie systemowe"
-  },
-  procedures: {
-    private_competitive: "Konkurencyjna procedura prywatna",
-    private_negotiated: "Negocjowana procedura prywatna",
-    public_internal_competitive: "Wewnętrzna procedura konkurencyjna sektora publicznego",
-    pzp_basic: "Tryb podstawowy",
-    pzp_open: "Przetarg nieograniczony",
-    pzp_restricted: "Przetarg ograniczony",
-    framework_calloff: "Zamówienie wykonawcze z umowy ramowej",
-    custom_lawful: "Inna dopuszczalna procedura"
-  },
-  keyText: {
-    "suitability.limitations.equalStatus": "Wszystkie wykazane rodziny procedur mają równy status w granicy modelu.",
-    "suitability.limitations.notLegalAdvice": "Wynik nie zastępuje analizy prawnej, regulaminu ani udokumentowanego uzasadnienia.",
-    "suitability.limitations.noReadinessInference": "Deklarowane wsparcie systemowe nie potwierdza gotowości organizacyjnej do wdrożenia.",
-    "suitability.limitations.customGroundsNotEvaluated": "Model nie ocenia przesłanek prawnych ani organizacyjnych dla konstrukcji niestandardowej.",
-    "suitability.conditions.frameworkApplicable": "Istnieje właściwa umowa ramowa, katalog lub umowa z dostawcą, z której można wykonać zamówienie.",
-    "suitability.conditions.learningMayAddWork": "Kontrolowane rozpoznanie potrzeby może zwiększyć czas i nakład pracy; jego wartość trzeba uzasadnić redukcją niepewności.",
-    "suitability.reasons.invalidInput": "Dane wejściowe nie mają oczekiwanej struktury.",
-    "suitability.reasons.invalidOrUnsupportedProfile": "Profil zawiera nieobsługiwaną wartość, wersję reguł albo datę poza zakresem 2026–2027.",
-    "suitability.reasons.unsupportedBuyerRegime": "Zamówienia sektorowe oraz obronne i bezpieczeństwa pozostają poza zakresem tej wersji.",
-    "suitability.reasons.missingPzpDeclaration": "Dla granicy PZP trzeba wskazać rodzaj zamawiającego, przedmiot zamówienia i sposób komunikacji.",
-    "suitability.reasons.incompatibleDeclaration": "Deklaracje PZP nie są zgodne z wybraną granicą prawną.",
-    "suitability.reasons.legalResolutionFailed": "Nie można potwierdzić zgodności rodziny procedur z zadeklarowaną granicą.",
-    "suitability.withheld.competitive_dialogue": "Dialog konkurencyjny",
-    "suitability.withheld.negotiation_with_notice": "Negocjacje z ogłoszeniem",
-    "suitability.withheld.innovation_partnership": "Partnerstwo innowacyjne",
-    "suitability.withheld.negotiation_without_notice": "Negocjacje bez ogłoszenia",
-    "suitability.withheld.direct_award": "Zamówienie z wolnej ręki"
-  },
-  criterionDetail: {
-    legal_boundary: "Granica została zadeklarowana przez użytkownika; model nie potwierdza statusu prawnego podmiotu.",
-    requirement_definition: {
-      standardized_recurring: "Potrzeba jest opisana jako powtarzalna i ustabilizowana. Dodatkowe rozpoznanie może nie wnosić wartości.",
-      incomplete_requirement: "Potrzeba wymaga kontrolowanego doprecyzowania przed zamknięciem rozwiązania i warunków umowy.",
-      complex_service: "Zakres usługi wymaga uzgodnienia zależności, rezultatów i odpowiedzialności stron.",
-      continuity_critical: "Projekt procesu powinien zabezpieczać dostępność, alternatywne źródła i warunki reakcji na zakłócenie.",
-      capital_investment: "Porównanie powinno obejmować koszt cyklu życia, wymagania techniczne i ryzyka uruchomienia."
-    },
-    competition_access: {
-      private_competitive: "Rodzina zakłada udokumentowane porównanie konkurencyjnych ofert.",
-      private_negotiated: "Trzeba potwierdzić dostęp do porównywalnych ofert lub udokumentować ograniczenie konkurencji.",
-      public_internal_competitive: "Rodzina zakłada konkurencję zgodną z regulaminem wewnętrznym.",
-      pzp_basic: "Rodzina obejmuje konkurencyjne postępowanie krajowe w granicy klasycznej PZP.",
-      pzp_open: "Rodzina zapewnia otwarty dostęp wykonawców w postępowaniu unijnym.",
-      pzp_restricted: "Rodzina obejmuje kwalifikację wykonawców, a następnie etap składania ofert.",
-      framework_calloff: "Konkurencję oceniono przy ustanawianiu właściwej umowy lub trzeba ją przeprowadzić zgodnie z jej zasadami.",
-      custom_lawful: "Model nie ocenia sposobu zapewnienia konkurencji dla konstrukcji niestandardowej."
-    },
-    execution_channel: {
-      sourcing_event: "Kanał służy przeprowadzeniu udokumentowanego postępowania sourcingowego.",
-      catalog_calloff: "Kanał służy zamówieniu z istniejącego katalogu lub umowy ramowej. Nie zastępuje nowego sourcingu.",
-      mrp_release: "Kanał służy zwolnieniu zapotrzebowania do istniejącego, zatwierdzonego dostawcy. Nie zastępuje nowego sourcingu.",
-      custom: "Niestandardowy kanał wymaga opisania kontroli, autoryzacji i śladu decyzyjnego."
-    },
-    workflow_learning: {
-      verify: "Iteracyjne rozpoznanie może zwiększyć czas i nakład pracy. Należy wskazać decyzje, które mają zostać wsparte nową informacją.",
-      notAssessed: "Model nie zakłada wartości dodatkowego uczenia dla tego archetypu."
-    },
-    system_support: "Narzędzie może wspierać czynności, ale samo nie potwierdza właściciela procesu, jakości danych ani korzystania z systemu."
-  },
-  conditionText: {
-    boundary: "Potwierdź właściwość zadeklarowanej granicy prawnej i regulaminu.",
-    archetype: "Potwierdź opis potrzeby i ryzyka właściwe dla wybranego archetypu.",
-    channel: {
-      sourcing_event: "Potwierdź zakres, role i ślad decyzyjny postępowania sourcingowego.",
-      catalog_calloff: "Potwierdź podstawę zamówienia w istniejącym katalogu lub umowie ramowej.",
-      mrp_release: "Potwierdź zatwierdzone źródło dostawy, parametry MRP i kontrolę wyjątku.",
-      custom: "Udokumentuj właściciela, kontrolę i autoryzację niestandardowego kanału."
-    },
-    support: "Zweryfikuj dane, konfigurację, odpowiedzialność i faktyczne użycie deklarowanego systemu."
-  }
-};
-var suitabilityEn = {
-  ...suitabilityPl,
-  badge: "Condition-based comparison",
-  title: "Procurement procedure suitability conditions",
-  metadataTitle: "Procurement procedure suitability conditions: ProcuraCost",
-  metadataDescription: "Equal-status procurement procedure families, mandatory PZP legal periods and conditions to confirm for the declared procurement context.",
-  intro: "It shows the conditions for every lawful route. It does not identify a best option.",
-  neutralityNote: "List order is technical only. Every family has the same status, and the result does not replace legal analysis.",
-  visualSteps: ["Declaration", "Legal boundary", "Equal status"],
-  formTitle: "Declared procurement context",
-  fields: {
-    boundary: "Legal and governance boundary",
-    archetype: "Purchase archetype",
-    channel: "Purchase execution channel",
-    support: "System support",
-    initiatedOn: "Initiated on",
-    buyerRegime: "Contracting authority regime",
-    procurementObject: "Procurement object",
-    communicationMethod: "Communication method"
-  },
-  options: {
-    boundary: {
-      private_policy: "Private-sector procurement policy",
-      public_internal_rules: "Public-sector internal procurement rules",
-      pzp_classic_national: "PZP: classic procurement below EU thresholds",
-      pzp_classic_eu: "PZP: classic procurement at or above EU thresholds"
-    },
-    archetype: {
-      standardized_recurring: "Standardised recurring purchase",
-      incomplete_requirement: "Purchase with an incomplete requirement",
-      complex_service: "Complex service",
-      continuity_critical: "Continuity-critical purchase",
-      capital_investment: "Capital investment"
-    },
-    channel: {
-      sourcing_event: "Sourcing event",
-      catalog_calloff: "Catalogue call-off",
-      mrp_release: "MRP purchase release",
-      custom: "Other execution channel"
-    },
-    support: {
-      manual: "Manual processing",
-      sourcing_platform: "Sourcing platform",
-      transactional_erp: "Transactional ERP/P2P",
-      integrated_source_to_pay: "Integrated source-to-pay"
-    },
-    buyerRegime: {
-      classic: "Classic contracting authority",
-      sectoral: "Utilities contracting entity",
-      defence_security: "Defence and security"
-    },
-    procurementObject: {
-      supplies_services: "Supplies or services",
-      works: "Works"
-    },
-    communicationMethod: {
-      electronic: "Electronic communication",
-      other: "Other communication method"
-    }
-  },
-  submit: "Compare suitability conditions",
-  resultsTitle: "Equal-status procedure set covered by the model",
-  resultsIntro: "Every row has the same status. Differences concern conditions of use and mandatory periods.",
-  equalStatus: "Equal-status candidate",
-  candidateCount: (count) => `Procedure families: ${count}`,
-  criteriaTitle: "Assessment conditions",
-  conditionsTitle: "To confirm within the organisation",
-  limitationsTitle: "Limitations",
-  legalWaitsTitle: "Mandatory legal periods covered by the ruleset",
-  noLegalWaits: "The model assigns no statutory mandatory period to this family.",
-  waitDays: (days) => `${days} calendar days`,
-  waitLabels: {
-    "model.legal.pzpBasic.bidSubmission": "Minimum tender submission period",
-    "model.legal.pzpBasic.standstill": "Standstill period",
-    "model.legal.pzpOpen.bidSubmission": "Minimum tender submission period",
-    "model.legal.pzpOpen.standstill": "Standstill period",
-    "model.legal.pzpRestricted.requestToParticipate": "Minimum participation-request period",
-    "model.legal.pzpRestricted.bidSubmission": "Minimum tender submission period",
-    "model.legal.pzpRestricted.standstill": "Standstill period"
-  },
-  withheldTitle: "Procedures requiring a separate assessment of statutory grounds",
-  withheldIntro: "They are not candidates in this comparison because the form does not collect the special grounds required for their use.",
-  methodTitle: "Method boundary",
-  outOfScopeTitle: "Comparison withheld",
-  outOfScopeIntro: "The model does not create a procedure set for this declaration. Check the ruleset coverage and data completeness.",
-  liveReady: (count) => `Comparison ready. Procedure families: ${count}.`,
-  liveOutOfScope: "Comparison withheld for the declared profile.",
-  unavailableText: "Description unavailable in this language version.",
-  states: {
-    condition_present: "Condition declared",
-    condition_to_verify: "Condition to verify",
-    not_assessed: "Not assessed"
-  },
-  criterionLabels: {
-    legal_boundary: "Legal boundary",
-    requirement_definition: "Requirement definition",
-    competition_access: "Access to competition",
-    execution_channel: "Execution channel",
-    workflow_learning: "Workflow learning",
-    system_support: "System support"
-  },
-  procedures: {
-    private_competitive: "Private competitive procedure",
-    private_negotiated: "Private negotiated procedure",
-    public_internal_competitive: "Public-sector internal competitive procedure",
-    pzp_basic: "Basic procedure",
-    pzp_open: "Open procedure",
-    pzp_restricted: "Restricted procedure",
-    framework_calloff: "Framework call-off",
-    custom_lawful: "Other lawful procedure"
-  },
-  keyText: {
-    "suitability.limitations.equalStatus": "All procedure families shown have equal status within the model boundary.",
-    "suitability.limitations.notLegalAdvice": "The result does not replace legal analysis, internal rules or a documented justification.",
-    "suitability.limitations.noReadinessInference": "Declared system support does not establish organisational implementation readiness.",
-    "suitability.limitations.customGroundsNotEvaluated": "The model does not assess the legal or organisational grounds for a custom design.",
-    "suitability.conditions.frameworkApplicable": "An applicable framework, catalogue or supplier contract exists and permits the call-off.",
-    "suitability.conditions.learningMayAddWork": "Controlled requirement discovery may add time and labour; its value needs justification through reduced uncertainty.",
-    "suitability.reasons.invalidInput": "The input does not have the expected structure.",
-    "suitability.reasons.invalidOrUnsupportedProfile": "The profile contains an unsupported value, ruleset version or date outside 2026–2027 coverage.",
-    "suitability.reasons.unsupportedBuyerRegime": "Utilities, defence and security procurement remain outside this version's scope.",
-    "suitability.reasons.missingPzpDeclaration": "A PZP boundary requires the authority regime, procurement object and communication method.",
-    "suitability.reasons.incompatibleDeclaration": "The PZP declarations are incompatible with the selected legal boundary.",
-    "suitability.reasons.legalResolutionFailed": "The procedure family cannot be resolved against the declared boundary.",
-    "suitability.withheld.competitive_dialogue": "Competitive dialogue",
-    "suitability.withheld.negotiation_with_notice": "Negotiated procedure with prior publication",
-    "suitability.withheld.innovation_partnership": "Innovation partnership",
-    "suitability.withheld.negotiation_without_notice": "Negotiated procedure without prior publication",
-    "suitability.withheld.direct_award": "Direct award"
-  },
-  criterionDetail: {
-    legal_boundary: "The user declared the boundary; the model does not establish the entity's legal status.",
-    requirement_definition: {
-      standardized_recurring: "The need is described as recurring and stable. Additional discovery may add no value.",
-      incomplete_requirement: "The need requires controlled definition before the solution and contract terms are fixed.",
-      complex_service: "The service scope requires agreement on dependencies, outcomes and party responsibilities.",
-      continuity_critical: "The workflow should address availability, alternative sources and disruption response terms.",
-      capital_investment: "The comparison should cover lifecycle cost, technical requirements and commissioning risk."
-    },
-    competition_access: {
-      private_competitive: "The family assumes a documented comparison of competitive offers.",
-      private_negotiated: "Confirm access to comparable offers or document the constraint on competition.",
-      public_internal_competitive: "The family assumes competition under the entity's internal rules.",
-      pzp_basic: "The family covers a national competitive procedure within the classic PZP boundary.",
-      pzp_open: "The family provides open supplier access in an EU-threshold procedure.",
-      pzp_restricted: "The family includes supplier qualification followed by tender submission.",
-      framework_calloff: "Competition was addressed when the applicable agreement was established or must follow its call-off rules.",
-      custom_lawful: "The model does not assess access to competition for a custom design."
-    },
-    execution_channel: {
-      sourcing_event: "The channel supports a documented sourcing event.",
-      catalog_calloff: "The channel places an order under an existing catalogue, framework or contract. It is not new sourcing.",
-      mrp_release: "The channel releases a requirement to an existing approved supplier. It is not new sourcing.",
-      custom: "A custom channel requires documented controls, authorisation and a decision trail."
-    },
-    workflow_learning: {
-      verify: "Iterative discovery may add time and labour. Identify the decisions that new information is intended to support.",
-      notAssessed: "The model assumes no value from additional learning for this archetype."
-    },
-    system_support: "A tool may support activities, but it does not establish process ownership, data quality or adoption."
-  },
-  conditionText: {
-    boundary: "Confirm the selected legal boundary and applicable internal rules.",
-    archetype: "Confirm the need and risk description for the selected archetype.",
-    channel: {
-      sourcing_event: "Confirm the scope, roles and decision trail for the sourcing event.",
-      catalog_calloff: "Confirm the ordering basis in an existing catalogue, framework or contract.",
-      mrp_release: "Confirm the approved source, MRP parameters and exception control.",
-      custom: "Document ownership, control and authorisation for the custom channel."
-    },
-    support: "Verify data, configuration, accountability and actual use of the declared system."
-  }
-};
-var modelV2Pl = {
-  scenarios: {
-    sourcePublisher: "Rejestr modelu ProcuraCost",
-    fleet_tco_reframing: {
-      name: "Flota: przeformułowanie TCO",
-      description: "Zakup floty, w którym warsztat kosztu cyklu życia jest widoczny w mapie procesu, bez monetyzowanej różnicy TCO między wariantami.",
-      sourceTitle: "Scenariusz 2.2.2: zakup floty pojazdów",
-      assumptionLabel: "Przeniesione założenia scenariusza floty",
-      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
-    },
-    erp_transformation_discovery: {
-      name: "Transformacja ERP: etap odkrywania",
-      description: "Zakup systemu ERP, w którym definicja potrzeb i kontakt z rynkiem są widocznymi elementami procesu.",
-      sourceTitle: "Scenariusz 2.2.2: umowa IT i ERP",
-      assumptionLabel: "Przeniesione założenia scenariusza ERP",
-      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
-    },
-    logistics_service_redesign: {
-      name: "Przeprojektowanie usługi logistycznej",
-      description: "Złożona usługa logistyczna porównana przy oddzielnych projektach przebiegu i umowy.",
-      sourceTitle: "Scenariusz 2.2.2: usługi logistyczne",
-      assumptionLabel: "Przeniesione założenia scenariusza logistycznego",
-      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
-    },
-    critical_material_continuity: {
-      name: "Ciągłość dostaw materiału krytycznego",
-      description: "Zakup materiału, w którym koszt dnia opisuje ryzyko przerwania ciągłości, a nie premię cenową.",
-      sourceTitle: "Scenariusz 2.2.2: materiały produkcyjne",
-      assumptionLabel: "Przeniesione założenia ciągłości dostaw",
-      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
-    },
-    public_it_open_with_market_consultation: {
-      name: "Publiczne IT: przetarg nieograniczony z konsultacjami",
-      description: "Dwa zgodne z PZP projekty procesu dla tego samego zakupu IT, z identycznymi obowiązkowymi terminami.",
-      sourceTitle: "Scenariusz 2.2.2: publiczny zakup IT",
-      assumptionLabel: "Przeniesione założenia publicznego zakupu IT",
-      assumptionDetail: "Wartości ekonomiczne, surowe sumy 42/26 dni bez terminów prawnych oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Terminy PZP pochodzą z wersjonowanego zbioru reguł prawnych. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
-    },
-    stable_private_standard_service: {
-      name: "Stabilna standardowa usługa prywatna",
-      description: "Kontrola topologii pracy dla standaryzowanego zakupu: mapy i dostęp do rynku są identyczne. Różnicę dostępu można zadeklarować osobno jako stres.",
-      sourceTitle: "Scenariusz 2.2.2: kontrola mapy stabilnego zakupu",
-      assumptionLabel: "Przeniesione założenia stabilnego zakupu",
-      assumptionDetail: "Jawny stres transferu cenowego oparty na badaniu Szucsa porównuje otwartą konkurencję według kryteriów polityki z ograniczoną listą dostawców lub pozostaniem przy dotychczasowym dostawcy po rozpoznaniu rynku. Nie jest właściwością adaptacyjnego projektu procesu ani oszacowanym efektem dla tego scenariusza."
-    },
-    stable_capex_replacement: {
-      name: "Stabilna inwestycja odtworzeniowa CAPEX",
-      description: "Zakup środka trwałego z jawną mapą bramek inwestycyjnych i neutralnym zerowym centrum różnic TCO oraz aneksów.",
-      sourceTitle: "Scenariusz 2.2.2: inwestycja CAPEX",
-      assumptionLabel: "Przeniesione założenia inwestycji CAPEX",
-      assumptionDetail: "Wartość umowy, koszt dnia, stawki i czasy są zakresami założeń przeniesionymi z modelu 2.2.2."
-    },
-    discovery_solution_codesign: {
-      name: "Odkrywanie i współprojektowanie rozwiązania",
-      description: "Scenariusz, w którym wariant adaptacyjny kupuje uczenie się dłuższym i bardziej pracochłonnym procesem.",
-      sourceTitle: "Scenariusz 2.2.2: zakup odkrywczy",
-      assumptionLabel: "Przeniesione założenia zakupu odkrywczego",
-      assumptionDetail: "Dłuższa mapa wariantu adaptacyjnego jest falsyfikowalnym założeniem scenariusza, a nie obserwowanym efektem metody."
-    },
-    catalog_calloff_control: {
-      name: "Kontrola zamówienia katalogowego",
-      description: "Realizacja z umowy ramowej przy identycznych mapach i bez różnicy konkurencji między wariantami.",
-      sourceTitle: "Scenariusz 2.2.2: zamówienie z katalogu",
-      assumptionLabel: "Przeniesione założenia zamówienia katalogowego",
-      assumptionDetail: "Wartości i identyczne mapy są jawnymi założeniami kontrolnymi. Nie reprezentują wpływu wdrożenia systemu."
-    },
-    mrp_release_control: {
-      name: "Kontrola zwolnienia zlecenia MRP",
-      description: "Realizacja zapotrzebowania MRP uzgodnionego w umowie przy identycznych mapach obu wariantów.",
-      sourceTitle: "Scenariusz 2.2.2: zlecenie MRP",
-      assumptionLabel: "Przeniesione założenia zlecenia MRP",
-      assumptionDetail: "Wartości i identyczne mapy są założeniami kontrolnymi. Gotowość organizacyjna nie jest z nich wnioskowana."
-    }
-  },
-  evidence: {
-    californiaModular: {
-      sourceTitle: "California Redefines State Technology Procurement",
-      publisher: "California Department of Technology",
-      supported: "Źródło opisuje modułowe dzielenie dużych systemów, możliwość zmiany kursu oraz udział mniejszych dostawców.",
-      unsupported: "Nie identyfikuje przyczynowego wpływu tej metody na koszt ani czas scenariusza ProcuraCost.",
-      population: "Zamówienia technologiczne administracji stanu Kalifornia",
-      assumption: "Przykład wspiera opis mechanizmu jakościowego. Nie wyznacza zakresu liczbowego."
-    },
-    oecdRvul: {
-      sourceTitle: "Lessons learnt from the implementation of the pilot projects of strategic procurement: Public Procurement in Lithuania",
-      publisher: "OECD",
-      supported: "Przykład RVUL opisuje prawie rok pracy nad zdefiniowaniem problemu i przygotowaniem konsultacji rynkowych.",
-      unsupported: "Nie szacuje kosztu, oszczędności ani uniwersalnego czasu fazy odkrywania.",
-      population: "Pilotaż zamówienia innowacyjnego w Republican Vilnius University Hospital w Litwie",
-      assumption: "Czas konkretnego pilotażu nie jest przenoszony do map scenariuszy jako kalibracja."
-    },
-    uzpConsultation: {
-      sourceTitle: "Wstępne konsultacje rynkowe",
-      publisher: "Urząd Zamówień Publicznych",
-      supported: "Źródło opisuje konsultacje jako sposób poznania rozwiązań technicznych, ekonomicznych i organizacyjnych przed postępowaniem.",
-      unsupported: "Nie podaje wpływu konsultacji na koszt, czas ani wynik konkretnego postępowania.",
-      population: "Zamawiający i wykonawcy objęci polskim Prawem zamówień publicznych",
-      assumption: "Źródło wyznacza dopuszczalny mechanizm jakościowy, nie wartość parametru ekonomicznego."
-    },
-    ecInnovation: {
-      sourceTitle: "Guidance on Innovation Procurement",
-      publisher: "Komisja Europejska",
-      supported: "Wytyczne opisują praktyczne narzędzia zamówień innowacyjnych, w tym konsultacje rynkowe i dostęp do rozwiązań oferowanych przez rynek.",
-      unsupported: "Wytyczne nie są prawnie wiążącą wykładnią i nie kalibrują efektu kosztowego ProcuraCost.",
-      population: "Nabywcy publiczni i dostawcy działający w Unii Europejskiej",
-      assumption: "Przykłady jakościowe nie są podstawą zakresów liczbowych modelu."
-    },
-    szucs: {
-      sourceTitle: "Discretion and favoritism in public procurement",
-      publisher: "Journal of the European Economic Association",
-      supported: "Badanie identyfikuje kanał cenowy dyskrecji w węgierskich zamówieniach poniżej progu 25 mln HUF.",
-      unsupported: "Nie identyfikuje wpływu projektu przebiegu procesu ani transferu do wszystkich jurysdykcji i progów.",
-      population: "Węgierskie zamówienia publiczne poniżej progu procedury zaproszeniowej",
-      assumption: "Zakres stresu 2, 6 i 9 procent jest jawnym transferem scenariuszowym, nie estymacją dla Polski."
-    },
-    mechanismWorkflow: {
-      sourceTitle: "Alokacje mechanizmowych map przebiegu w modelu 2.3",
-      publisher: "Rejestr modelu ProcuraCost",
-      supported: "Zapis dokumentuje ilustracyjną kolejność kroków, podział dni i rozkład godzin ról w modelu 2.3. Surowe sumy pozostają na poziomie 44/24 dni, a dla publicznego IT 42/26 dni. Zachowane mnożniki wsparcia systemowego oraz profile kosztów koordynacji i narzędzi przenoszą centra modelu 2.2.2.",
-      unsupported: "Nie jest dowodem empirycznym czasu, nakładu pracy, kosztu ani wpływu któregokolwiek projektu przebiegu. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy.",
-      population: "Pięć ilustracyjnych scenariuszy map przebiegu modelu ProcuraCost 2.3",
-      assumption: "Kolejność kroków, podział dni i rozkład godzin ról są ilustracyjnymi założeniami modelu 2.3. Oddzielny zapis przeniesiony ze scenariusza obejmuje wartości ekonomiczne, stawki godzinowe, mnożnik wsparcia oraz profil kosztów koordynacji i narzędzi."
-    },
-    beuve: {
-      sourceTitle: "Doing It by the Book: Political Contestability and Public Contract Renegotiations",
-      publisher: "The Journal of Law, Economics, and Organization",
-      supported: "Analiza 2SLS wiąże sztywność umowy z roczną częstością formalnych aneksów w umowach parkingowych we Francji.",
-      unsupported: "Nie mierzy formalności przebiegu procesu zakupowego ani prawdopodobieństwa aneksu. Wynik to liczba aneksów na rok umowy.",
-      population: "Francuskie samorządowe umowy na obsługę parkingów",
-      assumption: "Zakres 0,077, 0,084 i 0,098 aneksu na rok kontraktu ze zweryfikowanego postprintu (tabela 4) opisuje częstotliwość, nie koszt. Model nie przelicza go na kwotę."
-    }
-  },
-  workflow: {
-    defineNeed: "Zdefiniowanie potrzeby",
-    engageMarket: "Kontakt z rynkiem",
-    evaluateAndAward: "Ocena i wybór",
-    marketConsultation: "Wstępne konsultacje rynkowe",
-    evaluateOffers: "Ocena ofert",
-    award: "Zawarcie umowy",
-    steps: {
-      rfi: "Rozpoznanie rynku",
-      rfq: "Zapytanie ofertowe i ocena ofert",
-      internal_approval: "Wewnętrzne zatwierdzenie",
-      negotiation: "Negocjacje umowy",
-      legal_review: "Przegląd prawny",
-      signing: "Podpisanie umowy",
-      needs_analysis: "Analiza potrzeb i wstępne konsultacje rynkowe",
-      procurement_documents: "Przygotowanie dokumentów zamówienia",
-      bid_evaluation: "Ocena ofert",
-      clarifications: "Wyjaśnienia treści ofert",
-      award_committee: "Komisja przetargowa",
-      contract_signing: "Podpisanie i rejestracja umowy",
-      requirements: "Wymagania i rozpoznanie rynku",
-      evaluation: "Ocena, negocjacje i wybór",
-      approval: "Zatwierdzenie",
-      contract: "Przygotowanie umowy",
-      business_case: "Uzasadnienie biznesowe i budżet CAPEX",
-      technical_spec: "Specyfikacja techniczna",
-      capex_committee: "Komitet CAPEX",
-      vendor_selection: "Wybór i ocena dostawcy",
-      final_approval: "Ostateczne zatwierdzenie zarządu",
-      problem_framing: "Zdefiniowanie problemu",
-      market_codesign: "Współprojektowanie z rynkiem",
-      rework_round: "Runda przeprojektowania",
-      need_identification: "Identyfikacja potrzeby",
-      catalog_selection: "Wybór z katalogu",
-      po_approval: "Zatwierdzenie zamówienia",
-      mrp_trigger: "Sygnał MRP",
-      po_generation: "Generowanie i weryfikacja zamówienia",
-      goods_receipt: "Potwierdzenie odbioru",
-      fleet_operating_baseline: "Stan bazowy wykorzystania floty",
-      fleet_lifecycle_cost_workshop: "Warsztat kosztu cyklu życia floty",
-      fleet_use_case_requirements: "Wymagania według przypadków użycia",
-      fleet_market_sounding: "Rozpoznanie rynku flotowego",
-      fleet_offer_evaluation: "Ocena ofert i wariantów floty",
-      fleet_contract_award: "Uzgodnienie i zawarcie umowy flotowej",
-      erp_current_state_baseline: "Stan obecny procesów i systemów",
-      erp_problem_framing: "Definicja problemu transformacji ERP",
-      erp_supplier_discovery: "Rozpoznanie dostawców i rozwiązań ERP",
-      erp_modular_scope: "Modułowy zakres wdrożenia",
-      erp_offer_evaluation: "Ocena ofert i negocjacje ERP",
-      erp_contract_award: "Uzgodnienie i zawarcie umowy ERP",
-      logistics_service_baseline: "Stan bazowy usługi logistycznej",
-      logistics_market_engagement: "Dialog z rynkiem usług logistycznych",
-      logistics_sla_interfaces: "Projekt SLA i interfejsów operacyjnych",
-      logistics_service_requirements: "Wymagania dla modelu usługi",
-      logistics_offer_evaluation: "Ocena ofert logistycznych",
-      logistics_contract_award: "Uzgodnienie i zawarcie umowy logistycznej",
-      critical_continuity_risk: "Ocena ryzyka ciągłości",
-      critical_supply_mapping: "Mapa rynku i źródeł dostaw",
-      critical_contingency_design: "Plan zabezpieczenia ciągłości",
-      critical_sourcing_strategy: "Strategia pozyskania materiału krytycznego",
-      critical_supplier_selection: "Ocena i wybór dostawców",
-      critical_contract_award: "Uzgodnienie i zawarcie umowy dostaw",
-      public_it_needs_definition: "Zdefiniowanie potrzeb dla zamówienia IT",
-      public_it_preliminary_market_consultation: "Wstępne konsultacje rynkowe dla IT",
-      public_it_consultation_synthesis: "Synteza ustaleń z konsultacji",
-      public_it_procurement_documents: "Przygotowanie dokumentów zamówienia IT",
-      public_it_bid_evaluation: "Ocena ofert w zamówieniu IT",
-      public_it_clarifications: "Wyjaśnienia treści ofert IT",
-      public_it_award_committee: "Komisja przetargowa i wybór oferty",
-      public_it_contract_signing: "Zawarcie umowy publicznego IT",
-      userDefined: "Krok użytkownika"
-    },
-    legal: {
-      pzpBasic: {
-        bidSubmission: "Obowiązkowy termin składania ofert",
-        standstill: "Obowiązkowy termin przed zawarciem umowy"
-      },
-      pzpOpen: {
-        bidSubmission: "Obowiązkowy termin składania ofert",
-        standstill: "Obowiązkowy termin przed zawarciem umowy"
-      },
-      pzpRestricted: {
-        requestToParticipate: "Obowiązkowy termin składania wniosków",
-        bidSubmission: "Obowiązkowy termin składania ofert",
-        standstill: "Obowiązkowy termin przed zawarciem umowy"
-      }
-    }
-  },
-  reasons: {
-    amendmentNotMonetized: "Częstotliwość aneksów nie mierzy ich kosztu pieniężnego, więc skutki aneksów pozostają poza rachunkiem.",
-    bypassNotMonetized: "Obejście nie jest monetyzowane bez zaobserwowanej lub podanej przez użytkownika częstości."
-  },
-  validation: {
-    missingField: "Brakuje wymaganego pola stanu kalkulatora.",
-    invalidSchemaVersion: "Wersja schematu odnośnika nie jest obsługiwana.",
-    invalidModelVersion: "Wersja modelu odnośnika nie jest obsługiwana.",
-    invalidCalibrationId: "Identyfikator kalibracji odnośnika nie jest obsługiwany.",
-    unknownScenario: "Identyfikator scenariusza nie istnieje w rejestrze modelu 2.3.",
-    unknownBoundary: "Identyfikator ram prawnych i ładu zakupowego jest nieznany.",
-    unknownProcedure: "Identyfikator rodziny procedury jest nieznany.",
-    unknownArchetype: "Identyfikator archetypu zakupu jest nieznany.",
-    unknownExecutionChannel: "Identyfikator kanału realizacji zakupu jest nieznany.",
-    unknownSystemSupport: "Identyfikator wsparcia systemowego jest nieznany.",
-    unknownWorkflowDesign: "Identyfikator projektu przebiegu procesu jest nieznany.",
-    unknownContractDesign: "Identyfikator konstrukcji umowy jest nieznany.",
-    axisMismatch: "Osie odnośnika nie odpowiadają wybranemu scenariuszowi.",
-    legacyMissingScenario: "Stary odnośnik nie zawiera identyfikatora scenariusza.",
-    legacyUnknownScenario: "Stary odnośnik wskazuje nieznany scenariusz.",
-    legacyCustomScenario: "Własnego starego scenariusza nie można odtworzyć bez potwierdzonej mapy procesu.",
-    legacyConfirmationRequired: "Część starego odnośnika wymaga jawnego potwierdzenia przed obliczeniem.",
-    legacyInvalidValue: "Stary odnośnik zawiera wartość, której nie można jednoznacznie przenieść.",
-    legacyUnrepresentableChangedField: "Zmienione pole starego modelu nie ma zgodnej reprezentacji w modelu 2.3."
-  }
-};
-var modelV2En = {
-  scenarios: {
-    sourcePublisher: "ProcuraCost model registry",
-    fleet_tco_reframing: {
-      name: "Fleet TCO reframing",
-      description: "Fleet procurement with a lifecycle-cost workshop visible in the workflow, without a monetised TCO difference between alternatives.",
-      sourceTitle: "Model 2.2.2 scenario: vehicle fleet procurement",
-      assumptionLabel: "Retained fleet scenario assumptions",
-      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
-    },
-    erp_transformation_discovery: {
-      name: "ERP transformation discovery",
-      description: "ERP procurement in which problem definition and market engagement are explicit parts of the workflow.",
-      sourceTitle: "Model 2.2.2 scenario: IT and ERP contract",
-      assumptionLabel: "Retained ERP scenario assumptions",
-      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
-    },
-    logistics_service_redesign: {
-      name: "Logistics service redesign",
-      description: "A complex logistics service compared with separate workflow and contract designs.",
-      sourceTitle: "Model 2.2.2 scenario: logistics services",
-      assumptionLabel: "Retained logistics scenario assumptions",
-      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
-    },
-    critical_material_continuity: {
-      name: "Critical material continuity",
-      description: "A material purchase in which the daily cost represents continuity risk rather than a price premium.",
-      sourceTitle: "Model 2.2.2 scenario: production materials",
-      assumptionLabel: "Retained supply-continuity assumptions",
-      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
-    },
-    public_it_open_with_market_consultation: {
-      name: "Public IT: open procedure with market consultation",
-      description: "Two PZP-compliant workflow designs for the same IT purchase with identical mandatory periods.",
-      sourceTitle: "Model 2.2.2 scenario: public IT procurement",
-      assumptionLabel: "Retained public IT procurement assumptions",
-      assumptionDetail: "Economic values, the raw 42/26-day totals excluding legal periods, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. PZP periods come from the versioned legal ruleset. External case studies support only the named mechanisms, not duration, effort or cost."
-    },
-    stable_private_standard_service: {
-      name: "Stable private standard service",
-      description: "A workflow-topology control for a standardised purchase: the maps and market access are identical. A difference in access can be declared separately as a stress.",
-      sourceTitle: "Model 2.2.2 scenario: stable-purchase map control",
-      assumptionLabel: "Retained stable-purchase assumptions",
-      assumptionDetail: "The declared price-transfer stress based on Szucs compares open competition under the procurement policy criteria with a restricted supplier shortlist or incumbent continuation after market discovery. It is not a property of adaptive workflow design or an estimated effect for this scenario."
-    },
-    stable_capex_replacement: {
-      name: "Stable CAPEX replacement",
-      description: "A fixed-asset purchase with explicit investment gates and neutral zero central TCO and amendment differentials.",
-      sourceTitle: "Model 2.2.2 scenario: CAPEX investment",
-      assumptionLabel: "Retained CAPEX investment assumptions",
-      assumptionDetail: "Contract value, daily cost, rates and activity times are assumption ranges retained from model 2.2.2."
-    },
-    discovery_solution_codesign: {
-      name: "Discovery and solution co-design",
-      description: "A scenario in which the adaptive alternative buys learning through a longer, more labour-intensive process.",
-      sourceTitle: "Model 2.2.2 scenario: discovery purchase",
-      assumptionLabel: "Retained discovery-purchase assumptions",
-      assumptionDetail: "The longer adaptive map is a falsifiable scenario assumption, not an observed effect of a method."
-    },
-    catalog_calloff_control: {
-      name: "Catalogue call-off control",
-      description: "Framework execution with identical maps and no competition difference between the alternatives.",
-      sourceTitle: "Model 2.2.2 scenario: catalogue order",
-      assumptionLabel: "Retained catalogue-order assumptions",
-      assumptionDetail: "The values and identical maps are explicit control assumptions. They do not represent the effect of system implementation."
-    },
-    mrp_release_control: {
-      name: "MRP release control",
-      description: "Execution of a contracted MRP requirement with identical maps for both alternatives.",
-      sourceTitle: "Model 2.2.2 scenario: MRP order",
-      assumptionLabel: "Retained MRP-order assumptions",
-      assumptionDetail: "The values and identical maps are control assumptions. Organisational readiness is not inferred from them."
-    }
-  },
-  evidence: {
-    californiaModular: {
-      sourceTitle: "California Redefines State Technology Procurement",
-      publisher: "California Department of Technology",
-      supported: "The source describes breaking large systems into modules, the ability to change course and participation by smaller suppliers.",
-      unsupported: "It does not identify a causal cost or duration effect for a ProcuraCost scenario.",
-      population: "California state-government technology procurement",
-      assumption: "The example supports a qualitative mechanism. It does not set a numerical range."
-    },
-    oecdRvul: {
-      sourceTitle: "Lessons learnt from the implementation of the pilot projects of strategic procurement: Public Procurement in Lithuania",
-      publisher: "OECD",
-      supported: "The RVUL example describes almost a year of work to define the problem and prepare a market consultation.",
-      unsupported: "It does not estimate a cost, saving or universal duration for discovery work.",
-      population: "An innovation-procurement pilot at Republican Vilnius University Hospital in Lithuania",
-      assumption: "The duration of the specific pilot is not transferred to scenario maps as a calibration."
-    },
-    uzpConsultation: {
-      sourceTitle: "Preliminary market consultation",
-      publisher: "Polish Public Procurement Office",
-      supported: "The source describes consultation as a way to learn about technical, economic and organisational solutions before a procedure.",
-      unsupported: "It does not report the effect of consultation on cost, duration or the outcome of a particular procedure.",
-      population: "Contracting authorities and suppliers within Polish public procurement law",
-      assumption: "The source establishes a qualitative mechanism, not an economic parameter value."
-    },
-    ecInnovation: {
-      sourceTitle: "Guidance on Innovation Procurement",
-      publisher: "European Commission",
-      supported: "The guidance describes practical innovation-procurement tools, including market consultation and access to solutions available from the market.",
-      unsupported: "The guidance is not a legally binding interpretation and does not calibrate a ProcuraCost cost effect.",
-      population: "Public buyers and suppliers operating in the European Union",
-      assumption: "Qualitative examples are not used as the basis of numerical model ranges."
-    },
-    szucs: {
-      sourceTitle: "Discretion and favoritism in public procurement",
-      publisher: "Journal of the European Economic Association",
-      supported: "The study identifies a price channel of discretion in Hungarian procurement below the HUF 25 million threshold.",
-      unsupported: "It does not identify the effect of workflow design or transfer to every jurisdiction and threshold.",
-      population: "Hungarian public contracts below the invitational-procedure threshold",
-      assumption: "The 2, 6 and 9 per cent stress range is an explicit scenario transfer, not an estimate for Poland."
-    },
-    mechanismWorkflow: {
-      sourceTitle: "Model 2.3 mechanism-workflow allocations",
-      publisher: "ProcuraCost model registry",
-      supported: "The record documents illustrative model 2.3 step ordering, day allocation and role-hour distribution. Raw totals remain 44/24 days, or 42/26 days for public IT. Retained system-support multipliers and coordination and tool-cost profiles carry forward model 2.2.2 centres.",
-      unsupported: "It is not empirical evidence of duration, effort, cost or the effect of either workflow design. External case studies support only the named mechanisms.",
-      population: "Five illustrative ProcuraCost model 2.3 workflow scenarios",
-      assumption: "Step order, day allocation and role-hour distribution are illustrative model 2.3 assumptions. A separate retained scenario record covers economic values, hourly rates, the support multiplier, and coordination and tool-cost profiles."
-    },
-    beuve: {
-      sourceTitle: "Doing It by the Book: Political Contestability and Public Contract Renegotiations",
-      publisher: "The Journal of Law, Economics, and Organization",
-      supported: "The 2SLS analysis relates contractual rigidity to the annual frequency of formal amendments in French car-park contracts.",
-      unsupported: "It does not measure procurement workflow formality or the probability of an amendment. The outcome is amendments per contract-year.",
-      population: "French municipal car-park contracts",
-      assumption: "The 0.077, 0.084 and 0.098 amendments per contract-year range from the verified post-print (Table 4) describes frequency, not cost. The model does not convert it to money."
-    }
-  },
-  workflow: {
-    defineNeed: "Define the need",
-    engageMarket: "Engage the market",
-    evaluateAndAward: "Evaluate and select",
-    marketConsultation: "Preliminary market consultation",
-    evaluateOffers: "Evaluate tenders",
-    award: "Conclude the contract",
-    steps: {
-      rfi: "Market sounding",
-      rfq: "Request for quotation and tender evaluation",
-      internal_approval: "Internal approval",
-      negotiation: "Contract negotiation",
-      legal_review: "Legal review",
-      signing: "Contract signing",
-      needs_analysis: "Needs analysis and preliminary market consultation",
-      procurement_documents: "Prepare procurement documents",
-      bid_evaluation: "Tender evaluation",
-      clarifications: "Tender clarifications",
-      award_committee: "Award committee",
-      contract_signing: "Contract signing and registration",
-      requirements: "Requirements and market sounding",
-      evaluation: "Evaluation, negotiation and selection",
-      approval: "Approval",
-      contract: "Prepare the contract",
-      business_case: "Business case and CAPEX budget",
-      technical_spec: "Technical specification",
-      capex_committee: "CAPEX committee",
-      vendor_selection: "Supplier selection and evaluation",
-      final_approval: "Final board approval",
-      problem_framing: "Problem definition",
-      market_codesign: "Co-design with the market",
-      rework_round: "Re-scoping round",
-      need_identification: "Identify the need",
-      catalog_selection: "Catalogue selection",
-      po_approval: "Purchase-order approval",
-      mrp_trigger: "MRP trigger",
-      po_generation: "Purchase-order generation and verification",
-      goods_receipt: "Goods receipt confirmation",
-      fleet_operating_baseline: "Fleet operating baseline",
-      fleet_lifecycle_cost_workshop: "Fleet lifecycle-cost workshop",
-      fleet_use_case_requirements: "Use-case-based requirements",
-      fleet_market_sounding: "Fleet market sounding",
-      fleet_offer_evaluation: "Fleet options and tender evaluation",
-      fleet_contract_award: "Fleet contract alignment and award",
-      erp_current_state_baseline: "Current-state process and systems baseline",
-      erp_problem_framing: "ERP transformation problem framing",
-      erp_supplier_discovery: "ERP supplier and solution discovery",
-      erp_modular_scope: "Modular implementation scope",
-      erp_offer_evaluation: "ERP tender evaluation and negotiation",
-      erp_contract_award: "ERP contract alignment and award",
-      logistics_service_baseline: "Logistics service baseline",
-      logistics_market_engagement: "Logistics market engagement",
-      logistics_sla_interfaces: "SLA and operating-interface design",
-      logistics_service_requirements: "Service-model requirements",
-      logistics_offer_evaluation: "Logistics tender evaluation",
-      logistics_contract_award: "Logistics contract alignment and award",
-      critical_continuity_risk: "Continuity-risk assessment",
-      critical_supply_mapping: "Supply-market and source mapping",
-      critical_contingency_design: "Continuity contingency design",
-      critical_sourcing_strategy: "Critical-material sourcing strategy",
-      critical_supplier_selection: "Supplier assessment and selection",
-      critical_contract_award: "Supply contract alignment and award",
-      public_it_needs_definition: "Public IT needs definition",
-      public_it_preliminary_market_consultation: "Preliminary market consultation for IT",
-      public_it_consultation_synthesis: "Market-consultation synthesis",
-      public_it_procurement_documents: "Public IT procurement documents",
-      public_it_bid_evaluation: "Public IT tender evaluation",
-      public_it_clarifications: "Public IT tender clarifications",
-      public_it_award_committee: "Award committee and tender selection",
-      public_it_contract_signing: "Public IT contract conclusion",
-      userDefined: "User-defined step"
-    },
-    legal: {
-      pzpBasic: {
-        bidSubmission: "Mandatory tender-submission period",
-        standstill: "Mandatory standstill before contract conclusion"
-      },
-      pzpOpen: {
-        bidSubmission: "Mandatory tender-submission period",
-        standstill: "Mandatory standstill before contract conclusion"
-      },
-      pzpRestricted: {
-        requestToParticipate: "Mandatory request-to-participate period",
-        bidSubmission: "Mandatory tender-submission period",
-        standstill: "Mandatory standstill before contract conclusion"
-      }
-    }
-  },
-  reasons: {
-    amendmentNotMonetized: "Amendment frequency does not measure monetary cost, so amendment impacts remain outside the calculation.",
-    bypassNotMonetized: "Bypass is not monetised without an observed or user-supplied rate."
-  },
-  validation: {
-    missingField: "A required calculator-state field is missing.",
-    invalidSchemaVersion: "The link schema version is not supported.",
-    invalidModelVersion: "The link model version is not supported.",
-    invalidCalibrationId: "The link calibration identifier is not supported.",
-    unknownScenario: "The scenario identifier is not in the model 2.3 registry.",
-    unknownBoundary: "The legal and governance boundary identifier is unknown.",
-    unknownProcedure: "The procedure-family identifier is unknown.",
-    unknownArchetype: "The purchase-archetype identifier is unknown.",
-    unknownExecutionChannel: "The purchase execution-channel identifier is unknown.",
-    unknownSystemSupport: "The system-support identifier is unknown.",
-    unknownWorkflowDesign: "The workflow-design identifier is unknown.",
-    unknownContractDesign: "The contract-design identifier is unknown.",
-    axisMismatch: "The link axes do not match the selected scenario.",
-    legacyMissingScenario: "The legacy link has no scenario identifier.",
-    legacyUnknownScenario: "The legacy link refers to an unknown scenario.",
-    legacyCustomScenario: "A legacy custom scenario cannot be reconstructed without a confirmed process map.",
-    legacyConfirmationRequired: "Part of the legacy link requires explicit confirmation before calculation.",
-    legacyInvalidValue: "The legacy link contains a value that cannot be migrated unambiguously.",
-    legacyUnrepresentableChangedField: "The changed legacy field has no compatible representation in model 2.3."
-  }
-};
-var modelV2T = { pl: modelV2Pl, en: modelV2En };
-var modelAssumptionsPl = {
-  metadata: {
-    title: "Rejestr założeń modelu kosztów przetargu | ProcuraCost",
-    description: "Zakresy ekonomiczne, klasy źródeł i pochodzenie danych dziesięciu scenariuszy modelu kosztów przetargu. Jawna kalibracja i granice interpretacji."
-  },
-  productName: "ProcuraCost",
-  eyebrow: `Dokumentacja modelu ${MODEL_V2_METADATA.modelVersion}`,
-  title: "Rejestr założeń modelu zakupowego",
-  lead: "Rejestr pokazuje dane wejściowe dziesięciu scenariuszy, klasy ich źródeł oraz granice interpretacji. Obie ścieżki są liczone w tym samym kontekście prawnym i operacyjnym.",
-  scopeNote: "Zakresy stresowe służą do sprawdzania skutków jawnych założeń skrajnych. Nie opisują prawdopodobieństwa ani błędu statystycznego.",
-  metadataLabels: {
-    schemaVersion: "Wersja schematu",
-    modelVersion: "Wersja modelu",
-    calibrationId: "Identyfikator kalibracji",
-    legalRulesetId: "Zbiór reguł prawnych"
-  },
-  sections: {
-    scenariosTitle: "Scenariusze i zakresy wejściowe",
-    scenariosIntro: "Pozycje zachowują kolejność rejestru modelu. Każda ujawnia sześć osi kontekstu oraz pełne metadane zakresów ekonomicznych.",
-    provenanceTitle: "Rejestr pochodzenia",
-    provenanceIntro: "Cztery zbiory pełnią odrębne funkcje: zachowują założenia wejściowe, ujawniają ilustracyjne alokacje map 2.3, opisują źródła zewnętrzne albo blokują terminy wynikające z reguł prawnych.",
-    retainedTitle: "Przeniesione założenia",
-    retainedIntro: "Wartości ekonomiczne, stawki godzinowe, sumy dni, mnożniki wsparcia systemowego oraz profile kosztów koordynacji i narzędzi zachowano z modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról w pięciu mapach mechanizmowych należą do oddzielnego zapisu ilustracyjnego 2.3.",
-    internalTitle: "Wewnętrzne pochodzenie map przebiegu",
-    internalIntro: "Zapis ujawnia ilustracyjną kolejność kroków, podział dni i alokacje godzin ról w pięciu mapach. Nie jest źródłem empirycznym; zewnętrzne studia przypadków wspierają tylko nazwane mechanizmy.",
-    externalTitle: "Dowody zewnętrzne",
-    externalIntro: "Źródła opisują mechanizmy, przypadki i granice transferu. Identyfikatory źródeł urzędowych nie służą do kalibracji wartości ekonomicznych.",
-    legalTitle: "Zablokowane pochodzenie prawne",
-    legalIntro: "Terminy w tej części pochodzą z wersjonowanego zbioru reguł. Są przypisane do daty wszczęcia i nie podlegają swobodnej zmianie w mapie procesu.",
-    neutralTitle: "Kontrola neutralna",
-    neutralIntro: "Kontrola zamówienia katalogowego wykorzystuje identyczne mapy procesu dla obu alternatyw. Równe koszty centralne i różnica równa zero potwierdzają neutralne zachowanie rachunku.",
-    neutralStress: "Zakres stresowy kontroli pokazuje zewnętrzną obwiednię przy jawnych wartościach niskich i wysokich.",
-    methodTitle: "Dalsza dokumentacja",
-    methodIntro: "Równania, zasady monetyzacji i ograniczenia stosowania opisuje metodologia modelu."
-  },
-  fields: {
-    scenarioId: "Identyfikator scenariusza",
-    context: "Kontekst zakupowy",
-    economicAssumptions: "Założenia ekonomiczne",
-    pathCompetitionDiffers: "Różnica ekspozycji konkurencyjnej",
-    competitionDisadvantagedAlternative: "Wariant z ograniczonym dostępem dostawców",
-    low: "Niski",
-    central: "Centralny",
-    high: "Wysoki",
-    rangeKind: "Rodzaj zakresu",
-    evidenceClass: "Klasa źródła",
-    evidenceIds: "Identyfikatory źródeł",
-    bypass: "Zakup poza zatwierdzonym procesem nie jest monetyzowany",
-    reason: "Uzasadnienie",
-    source: "Źródło",
-    sourceModelVersion: "Wersja modelu źródłowego",
-    sourceClass: "Klasa źródła",
-    constructs: "Obszary opisywane przez źródło",
-    supportedClaim: "Zakres wspierany przez źródło",
-    unsupportedClaim: "Czego źródło nie wspiera",
-    population: "Jurysdykcja lub populacja",
-    publicationKind: "Rodzaj publikacji",
-    publishedOn: "Data publikacji",
-    provision: "Podstawa prawna",
-    ruleId: "Identyfikator reguły",
-    initiatedOn: "Data wszczęcia",
-    lockedActiveDays: "Zablokowane dni pracy aktywnej",
-    lockedQueueDays: "Zablokowane dni oczekiwania",
-    occurrences: "Wystąpienia w mapach procesu",
-    mapsIdentical: "Mapy procesu są identyczne",
-    formalCentralTotal: "Centralny koszt ścieżki formalnej",
-    adaptiveCentralTotal: "Centralny koszt ścieżki adaptacyjnej",
-    delta: "Centralna różnica kosztu",
-    outerStressRange: "Zakres stresowy"
-  },
-  values: {
-    yes: "tak",
-    no: "nie",
-    applies: "uwzględniona",
-    notApplicable: "niewystępująca",
-    none: "brak"
-  },
-  assumptions: {
-    contractValue: "Wartość umowy",
-    dailyCostOfInaction: "Dzienny koszt zwłoki",
-    competitionTransferRate: "Transfer konkurencji cenowej",
-    amendmentDifferential: "Różnica częstości aneksów",
-    tcoDifferential: "Różnica kosztu TCO"
-  },
-  units: {
-    pln: "PLN",
-    plnPerDay: "PLN/dzień",
-    percentage: "%",
-    amendmentsPerContractYear: "aneksów / kontrakt-rok"
-  },
-  rangeKinds: {
-    fixed: "wartość stała",
-    calibrated: "zakres kalibracyjny",
-    stress: "zakres stresowy"
-  },
-  evidenceTypes: {
-    empirical_anchor: "kotwica empiryczna",
-    verified_postprint: "zweryfikowany postprint",
-    official_case: "materiał urzędowy",
-    practitioner_observation: "obserwacja praktyka",
-    illustrative_scenario: "scenariusz ilustracyjny",
-    research_hypothesis: "hipoteza badawcza"
-  },
-  publicationKinds: {
-    official_webpage: "strona urzędowa",
-    official_report: "raport instytucjonalny",
-    peer_reviewed_article: "artykuł recenzowany naukowo",
-    practitioner_report: "materiał praktyka",
-    internal_model_record: "wewnętrzny zapis modelu 2.3",
-    legacy_model_registry: "rejestr poprzedniej wersji modelu"
-  },
-  constructs: {
-    workflow_duration: "czas przebiegu procesu",
-    role_effort: "nakład pracy ról",
-    problem_definition: "definicja problemu zakupowego",
-    market_consultation: "konsultacje rynkowe",
-    modular_contracting: "modułowa konstrukcja umowy",
-    supplier_access: "dostęp dostawców",
-    competition_transfer: "transfer konkurencji",
-    contract_adaptability: "adaptowalność umowy",
-    contract_amendment: "aneksy do umowy",
-    tco: "całkowity koszt posiadania",
-    informal_bypass: "zakup poza procesem",
-    innovation_procurement: "zamówienia innowacyjne"
-  },
-  scenarioPosition: (current, total) => `Pozycja ${String(current).padStart(2, "0")} z ${String(total).padStart(2, "0")}`,
-  occurrenceLabel: (scenario, alternative2) => `${scenario}; ${alternative2}`,
-  showScenarioDetails: "Pokaż zakresy",
-  hideScenarioDetails: "Ukryj zakresy",
-  sourceLink: "Otwórz źródło",
-  sourceLinkLabel: (title) => `Otwórz źródło: ${title}`,
-  methodologyLink: "Przejdź do metodologii",
-  scenarios: modelV2Pl.scenarios,
-  evidence: modelV2Pl.evidence,
-  axes: researchExportV2Pl.axes,
-  axisValues: researchExportV2Pl.axisValues,
-  alternatives: researchExportV2Pl.alternatives,
-  evidenceClasses: researchExportV2Pl.evidenceClasses,
-  bypassReason: modelV2Pl.reasons.bypassNotMonetized
-};
-var modelAssumptionsEn = {
-  metadata: {
-    title: "Procurement cost model assumptions register | ProcuraCost",
-    description: "Economic ranges, source classes and provenance for ten procurement cost model scenarios. Explicit calibration and interpretation limits."
-  },
-  productName: "ProcuraCost",
-  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion} documentation`,
-  title: "Procurement model assumptions register",
-  lead: "The register discloses the inputs for ten scenarios, their source classes, and the limits of interpretation. Both paths are calculated within the same legal and operational context.",
-  scopeNote: "Stress ranges test the consequences of explicit outer assumptions. They do not describe probability or statistical error.",
-  metadataLabels: {
-    schemaVersion: "Schema version",
-    modelVersion: "Model version",
-    calibrationId: "Calibration identifier",
-    legalRulesetId: "Legal ruleset"
-  },
-  sections: {
-    scenariosTitle: "Scenarios and input ranges",
-    scenariosIntro: "Entries retain the model registry order. Each discloses six context axes and the complete metadata for its economic ranges.",
-    provenanceTitle: "Provenance register",
-    provenanceIntro: "Four collections serve separate purposes: retaining input assumptions, disclosing illustrative model 2.3 workflow allocations, documenting external sources, or locking periods derived from legal rules.",
-    retainedTitle: "Retained assumptions",
-    retainedIntro: "Economic values, hourly rates, aggregate day totals, system-support multipliers, and coordination and tool-cost profiles are retained from model 2.2.2. Step order, day allocation and role-hour allocation in the five mechanism maps belong to a separate illustrative model 2.3 record.",
-    internalTitle: "Internal workflow provenance",
-    internalIntro: "The record discloses illustrative step ordering, day allocation and role-hour allocation for five maps. It is not an empirical source; external case studies support only the named mechanisms.",
-    externalTitle: "External evidence",
-    externalIntro: "Sources describe mechanisms, cases, and transfer limits. Official source identifiers are not used to calibrate economic values.",
-    legalTitle: "Locked legal provenance",
-    legalIntro: "Periods in this collection come from the versioned ruleset. They are tied to the initiation date and cannot be freely changed in the process map.",
-    neutralTitle: "Neutral control",
-    neutralIntro: "The catalogue call-off control uses identical process maps for both alternatives. Equal central costs and a zero difference confirm neutral calculation behaviour.",
-    neutralStress: "The control stress range reports the outer envelope under the explicit low and high values.",
-    methodTitle: "Further documentation",
-    methodIntro: "The model methodology documents the equations, monetisation rules, and limits of use."
-  },
-  fields: {
-    scenarioId: "Scenario identifier",
-    context: "Procurement context",
-    economicAssumptions: "Economic assumptions",
-    pathCompetitionDiffers: "Difference in competition exposure",
-    competitionDisadvantagedAlternative: "Alternative with restricted supplier access",
-    low: "Low",
-    central: "Central",
-    high: "High",
-    rangeKind: "Range type",
-    evidenceClass: "Source class",
-    evidenceIds: "Source identifiers",
-    bypass: "Off-process purchasing is not monetised",
-    reason: "Rationale",
-    source: "Source",
-    sourceModelVersion: "Source model version",
-    sourceClass: "Source class",
-    constructs: "Areas described by the source",
-    supportedClaim: "What the source supports",
-    unsupportedClaim: "What the source does not support",
-    population: "Jurisdiction or population",
-    publicationKind: "Publication type",
-    publishedOn: "Published on",
-    provision: "Legal provision",
-    ruleId: "Rule identifier",
-    initiatedOn: "Initiated on",
-    lockedActiveDays: "Locked active work days",
-    lockedQueueDays: "Locked waiting days",
-    occurrences: "Occurrences in process maps",
-    mapsIdentical: "Process maps are identical",
-    formalCentralTotal: "Formal path central cost",
-    adaptiveCentralTotal: "Adaptive path central cost",
-    delta: "Central cost difference",
-    outerStressRange: "Stress range"
-  },
-  values: {
-    yes: "yes",
-    no: "no",
-    applies: "included",
-    notApplicable: "not applicable",
-    none: "none"
-  },
-  assumptions: {
-    contractValue: "Contract value",
-    dailyCostOfInaction: "Daily cost of delay",
-    competitionTransferRate: "Competition price transfer",
-    amendmentDifferential: "Amendment frequency difference",
-    tcoDifferential: "TCO cost difference"
-  },
-  units: {
-    pln: "PLN",
-    plnPerDay: "PLN/day",
-    percentage: "%",
-    amendmentsPerContractYear: "amendments / contract-year"
-  },
-  rangeKinds: {
-    fixed: "fixed value",
-    calibrated: "calibration range",
-    stress: "stress range"
-  },
-  evidenceTypes: {
-    empirical_anchor: "empirical anchor",
-    verified_postprint: "verified postprint",
-    official_case: "official material",
-    practitioner_observation: "practitioner observation",
-    illustrative_scenario: "illustrative scenario",
-    research_hypothesis: "research hypothesis"
-  },
-  publicationKinds: {
-    official_webpage: "official webpage",
-    official_report: "institutional report",
-    peer_reviewed_article: "peer-reviewed article",
-    practitioner_report: "practitioner material",
-    internal_model_record: "internal model 2.3 record",
-    legacy_model_registry: "previous model registry"
-  },
-  constructs: {
-    workflow_duration: "process duration",
-    role_effort: "role effort",
-    problem_definition: "procurement problem definition",
-    market_consultation: "market consultation",
-    modular_contracting: "modular contracting",
-    supplier_access: "supplier access",
-    competition_transfer: "competition transfer",
-    contract_adaptability: "contract adaptability",
-    contract_amendment: "contract amendments",
-    tco: "total cost of ownership",
-    informal_bypass: "off-process purchasing",
-    innovation_procurement: "innovation procurement"
-  },
-  scenarioPosition: (current, total) => `Entry ${String(current).padStart(2, "0")} of ${String(total).padStart(2, "0")}`,
-  occurrenceLabel: (scenario, alternative2) => `${scenario}; ${alternative2}`,
-  showScenarioDetails: "Show ranges",
-  hideScenarioDetails: "Hide ranges",
-  sourceLink: "Open source",
-  sourceLinkLabel: (title) => `Open source: ${title}`,
-  methodologyLink: "Open the methodology",
-  scenarios: modelV2En.scenarios,
-  evidence: modelV2En.evidence,
-  axes: researchExportV2En.axes,
-  axisValues: researchExportV2En.axisValues,
-  alternatives: researchExportV2En.alternatives,
-  evidenceClasses: researchExportV2En.evidenceClasses,
-  bypassReason: modelV2En.reasons.bypassNotMonetized
-};
-var agentToolPl = {
-  interpretation: "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków, których nie ma w userInputs, pochodzą ze scenariusza. Żadne czasy ani pracochłonność nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
-  contractValueWithoutStress: "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress).",
-  unchangedResult: (paths) => `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`,
-  recordPart: (part, parts) => `Część ${part} z ${parts}. Pobierz wszystkie części (argument part), po jednej w wywołaniu, i połącz je po kolei.`
-};
-var agentToolEn = {
-  interpretation: "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort not listed in userInputs come from the scenario. No duration or effort scales with the contract value. This is a cost comparison, not advice on which procedure to use.",
-  contractValueWithoutStress: "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress).",
-  unchangedResult: (paths) => `With your other values unchanged, none of these changes the result on its own: ${paths}.`,
-  recordPart: (part, parts) => `Part ${part} of ${parts}. Fetch every part (the part argument), one per call, and join them in order.`
-};
-var agentToolT = { pl: agentToolPl, en: agentToolEn };
-
-// lib/model-v2/calibrated-value.ts
-var RANGE_KINDS = ["fixed", "calibrated", "stress"];
-var EVIDENCE_CLASSES = [
-  "empirical_anchor",
-  "verified_postprint",
-  "official_case",
-  "practitioner_observation",
-  "illustrative_scenario",
-  "research_hypothesis",
-  "retained_legacy_assumption",
-  "user_input",
-  "legal_rule"
-];
-function assertValidCalibratedValue(value, fieldName = "calibrated value") {
-  if (!RANGE_KINDS.includes(value.rangeKind)) {
-    throw new Error(`${fieldName} must use a supported range kind`);
-  }
-  if (!EVIDENCE_CLASSES.includes(value.evidenceClass)) {
-    throw new Error(`${fieldName} must use a supported evidence class`);
-  }
-  if (!Array.isArray(value.evidenceIds) || value.evidenceIds.some(
-    (evidenceId) => typeof evidenceId !== "string" || evidenceId.trim().length === 0
-  )) {
-    throw new Error(`${fieldName} must use valid evidence identifiers`);
-  }
-  if (![value.low, value.central, value.high].every(Number.isFinite)) {
-    throw new Error(`${fieldName} must contain finite low, central, and high values`);
-  }
-  if (value.low > value.central || value.central > value.high) {
-    throw new Error(`${fieldName} must satisfy low <= central <= high`);
-  }
-  if (value.rangeKind === "fixed" && (value.low !== value.central || value.central !== value.high)) {
-    throw new Error(`${fieldName} marked fixed must use one identical value`);
-  }
 }
 
 // lib/model-v2/legal.ts
@@ -41685,6 +39161,2540 @@ function buildDecisionRecordV2(draft, gate) {
     gate
   );
 }
+
+// lib/version-core.ts
+var DEFAULT_RELEASE = 1;
+var DEFAULT_PATCH = 2;
+function getISOWeekParts(date5) {
+  const thursday = new Date(
+    Date.UTC(date5.getFullYear(), date5.getMonth(), date5.getDate())
+  );
+  const day = thursday.getUTCDay() || 7;
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - day);
+  const year = thursday.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const week = Math.ceil(
+    ((thursday.getTime() - yearStart.getTime()) / 864e5 + 1) / 7
+  );
+  return { year, week };
+}
+function generateSiteVersion(date5 = /* @__PURE__ */ new Date(), release = DEFAULT_RELEASE, patch = DEFAULT_PATCH) {
+  if (!Number.isInteger(release) || release < 0) {
+    throw new Error("Site release number must be a non-negative integer.");
+  }
+  if (!Number.isInteger(patch) || patch < 0) {
+    throw new Error("Site patch number must be a non-negative integer.");
+  }
+  const { year, week } = getISOWeekParts(date5);
+  return `${year}.${week}.${release}.${patch}`;
+}
+var SITE_VERSION_PATTERN = /^\d{4}\.(?:[1-9]|[1-4]\d|5[0-3])\.\d+\.\d+$/;
+function resolveSiteVersion(override, date5 = /* @__PURE__ */ new Date()) {
+  if (!override) return generateSiteVersion(date5);
+  if (!SITE_VERSION_PATTERN.test(override)) {
+    throw new Error(
+      `Invalid NEXT_PUBLIC_VERSION "${override}"; expected year.ISO-week.release.patch.`
+    );
+  }
+  return override;
+}
+
+// lib/version.ts
+var VERSION2 = resolveSiteVersion(process.env.NEXT_PUBLIC_VERSION);
+var LEGACY_MODEL_VERSION = "2.2.2";
+
+// lib/i18n.ts
+var PHI_SET = {
+  pl: "∂Φ = {uprawnienia, konkurencja, etyka, dokumentacja}",
+  en: "∂Φ = {auth, competition, ethics, docs}"
+};
+var homePl = {
+  boundary: {
+    eyebrow: "Wspólna granica decyzji",
+    title: "Jedna granica. Dwa projekty przebiegu.",
+    tunnelLabel: "Formalna ścieżka sekwencyjna",
+    tunnelDescription: "Bramy prowadzą przez ustaloną kolejność.",
+    boundaryLabel: "Ramy prawne i ład zakupowy",
+    notation: PHI_SET.pl,
+    fieldLabel: "Adaptacyjna ścieżka zgodna z ramami",
+    fieldDescription: "Rozgałęzienia pozwalają iterować i ponownie scalać pracę.",
+    note: "Schemat pokazuje konstrukcję pracy, nie wynik ani oszacowanie czasu lub kosztu.",
+    caption: "Obie ścieżki pozostają w tych samych ramach uprawnień, konkurencji, etyki i dokumentacji.",
+    action: "Otwórz edytowalne porównanie procesów"
+  }
+};
+var homeEn = {
+  boundary: {
+    eyebrow: "Shared decision boundary",
+    title: "One boundary. Two workflow designs.",
+    tunnelLabel: "Formal sequential alternative",
+    tunnelDescription: "Gates carry the work through an established sequence.",
+    boundaryLabel: "Legal and governance boundary",
+    notation: PHI_SET.en,
+    fieldLabel: "Adaptive compliant alternative",
+    fieldDescription: "Branches allow work to iterate and rejoin.",
+    note: "The diagram shows how work is structured, not an outcome or an estimate of time or cost.",
+    caption: "Both paths remain within the same boundaries of authority, competition, ethics and documentation.",
+    action: "Open the editable process comparison"
+  }
+};
+var researchPaperEn = {
+  metadata: {
+    title: `Working paper: ProcuraCost model ${MODEL_V2_METADATA.modelVersion}`,
+    description: "Working paper on the deterministic comparison of formal sequential and adaptive compliant procurement workflow designs."
+  },
+  eyebrow: `Working paper / model ${MODEL_V2_METADATA.modelVersion}`,
+  provenance: `Native specification / ${MODEL_V2_METADATA.calibrationId} / ${MODEL_V2_METADATA.legalRulesetId}`,
+  printAction: "Print or save as PDF",
+  title: "Procurement workflow design under a shared legal and governance boundary",
+  abstractTitle: "Abstract",
+  abstract: [
+    "ProcuraCost compares the declared cost of two lawful procurement workflows: formal sequential and adaptive compliant. Both use the same legal and governance boundary, procedure family, initiation date and mandatory legal waits. Each workflow has its own process map and contract design.",
+    "The calculation is deterministic and depends on declared assumptions, whose sources are recorded. Scenario values are not measured organisational effects or probability estimates. The result shows which alternative costs more under those assumptions and gives a scenario range. Procedure selection and implementation readiness are assessed separately."
+  ],
+  modelContract: {
+    title: "How costs are calculated",
+    items: [
+      "Each alternative has its own directed process map with activities, dependencies, role effort, waiting time and non-labour cost.",
+      "Mandatory PZP periods come from the versioned legal ruleset. They remain locked and identical in both alternatives.",
+      "Total cost comprises role effort, non-labour cost, delay cost and explicitly monetised contract-design dimensions.",
+      "Informal process bypass is not monetised in model 2.3.",
+      "Every decision record lists the assumptions, calculation anchors, evidence classes and legal sources, along with effects left outside the monetary calculation."
+    ]
+  },
+  resultBoundary: {
+    title: "Result and range",
+    formula: "Delta C = total cost of the formal sequential alternative - total cost of the adaptive compliant alternative",
+    body: "A positive value means that the formal sequential alternative has the higher declared cost. A negative value means that the adaptive compliant alternative has the higher declared cost. Low, central and high values form a scenario stress range, not a confidence interval. The outer range combines opposite endpoints of the two alternatives. Crossing zero does not by itself prove a sign reversal under shared assumptions."
+  },
+  coverage: {
+    title: "Monetisation coverage",
+    body: "The native record separates role cost, non-labour cost, delay cost, competition transfer, contract amendments and TCO. Contract-amendment and TCO differentials remain zero in model 2.3, including edited scenarios. Informal bypass is reported as a non-monetised dimension."
+  },
+  evidenceBoundary: {
+    title: "Evidence and transfer limits",
+    body: "The evidence register records what each source can support. It distinguishes empirical anchors, official examples, retained scenario assumptions, illustrative model inputs, practitioner observations and research hypotheses. A source may describe a relevant mechanism without supplying a value for the calculation.",
+    items: [
+      "Szucs provides the empirical anchor for the price effect of restricted competition in Hungarian procurement below the studied threshold. ProcuraCost uses 2, 6 and 9 per cent as a declared stress range, not an estimate for Poland.",
+      "Official material from UZP, the European Commission, OECD and California describes mechanisms such as market consultation, problem definition and modular contracting. It does not calibrate ProcuraCost cost effects.",
+      "Economic values, hourly rates, aggregate day totals, system-support multipliers and coordination or tool-cost profiles retained from model 2.2.2 remain labelled historical assumptions. For the five mechanism scenarios, step order, day allocation and role-hour allocation are illustrative model 2.3 inputs; external cases support constructs only, not duration, effort or cost."
+    ]
+  },
+  practitionerTitle: "Use of the practitioner interview",
+  practitionerBoundary: "Procurement&Beyond episode 8 informs questions about process friction, internal ownership, requirements, TCO and responsible automation. It supports question design and hypothesis generation only. It does not calibrate thresholds, weights, ranges or expected implementation effects.",
+  scope: {
+    title: "Scope and limitations",
+    items: [
+      "The legal ruleset covers the stated classic procurement contexts initiated in 2026 or 2027. The calculation is blocked for sectoral, defence and security contexts, which are outside its scope.",
+      "Procedure-family suitability is compared separately and without scoring. Special procedures still require a competent legal assessment of their statutory grounds.",
+      "The output is an auditable cost record for scenario analysis. It is neither legal advice nor statistical validation of an organisational outcome."
+    ]
+  },
+  referencesTitle: "Selected references",
+  references: [
+    {
+      label: "Szucs, F. (2024). Discretion and Favoritism in Public Procurement. Journal of the European Economic Association, 22(1), 117-160.",
+      href: "https://doi.org/10.1093/jeea/jvad017"
+    },
+    {
+      label: "Beuve, J., Moszoro, M. W., and Spiller, P. T. (2023). Doing It by the Book: Political Contestability and Public Contract Renegotiations. Journal of Law, Economics, and Organization, 39(1), 281-308.",
+      href: "https://doi.org/10.1093/jleo/ewab039"
+    },
+    {
+      label: "Public Procurement Office: Preliminary market consultation",
+      href: "https://www.gov.pl/web/uzp/wstepne-konsultacje-rynkowe"
+    },
+    {
+      label: "European Commission: Guidance on Innovation Procurement",
+      href: "https://public-buyers-community.ec.europa.eu/resources/guidance-innovation-procurement"
+    },
+    {
+      label: "OECD: Public Procurement in Lithuania, problem definition case",
+      href: "https://www.oecd.org/en/publications/public-procurement-in-lithuania_aa1b196c-en/full-report/component-8.html"
+    },
+    {
+      label: "California Department of Technology: Modular IT procurement",
+      href: "https://www.cdt.ca.gov/newsroom/2022/08/california-redefines-state-technology-procurement/"
+    },
+    {
+      label: "Procurement&Beyond, episode 8: Even the best tool cannot rescue a poor implementation",
+      href: "https://www.youtube.com/watch?v=5KYUdTLlvvg"
+    }
+  ],
+  repositoryNote: "The model register, deterministic replication artefacts and parameter documentation are maintained in the project repository."
+};
+var comparisonPl = {
+  costLabels: {
+    timeCost: "Koszt czasu (kadra)",
+    adminCost: "Koszty admin. (koordynacja + narzędzie)",
+    opportunityCost: "Utracone okazje",
+    productivityCost: "Koszt jakości wyboru (dyskrecja/faworytyzm)",
+    renegotiationCost: "Formalne aneksy",
+    tcoCost: "Utracone oszczędności TCO",
+    bypassCost: "Ekspozycja na obejścia"
+  },
+  deltaHeadline: "Różnica kosztów: formalny − adaptacyjny",
+  higherThan: "więcej dla ścieżki formalnej niż adaptacyjnej",
+  lowerThan: "mniej dla ścieżki formalnej niż adaptacyjnej",
+  modelAdjustContext: "model dostosowany do kontekstu",
+  modelAdjustTitle: "Zastosowane korekty modelu:",
+  modelAdjustDirectTco: "Szeroka korekta nakładu pracy Direct: ×1,10 (założenie)",
+  modelAdjustUpstreamBypass: "Nakład pracy i koordynacja Upstream: ×1,15 (założenie)",
+  modelAdjustDownstreamProd: "Nakład pracy ×0,90 i koordynacja Downstream ×0,85 (założenie)",
+  modelAdjustStrongest: "Łączna korekta pracy Direct × Upstream: ×1,265",
+  axisEvidence: "Oś dowodowa (5 skalarów z literatury)",
+  axisStructural: "Oś strukturalna (koszt dnia ×0,25…×4, czasy etapów ×0,7…×1,3)",
+  axisNoteStructural: "Szerokość przedziału niesie oś strukturalna, nie dowodowa. To znaczy, że o wyniku decydują Twoje założenia o koszcie dnia i o czasach etapów, a nie parametry z badań. Terminy ustawowe PZP pozostają nienaruszone w obu osiach.",
+  axisNoteEvidence: "Szerokość przedziału niesie oś dowodowa. Terminy ustawowe PZP pozostają nienaruszone w obu osiach.",
+  decompositionTitle: "Z czego składa się ta różnica",
+  decompositionProcess: "Proces (praca, administracja, selekcja, obejścia)",
+  decompositionDelay: "Opóźnienie (dni × Twój koszt dnia)",
+  decompositionLifecycle: "Cykl życia (aneksy, TCO)",
+  decompositionNote: "Kubełek opóźnienia to iloczyn różnicy dni z szablonu i ceny dnia, którą podałeś. To tożsamość rachunkowa, nie wynik modelowania. Czytaj go osobno od pozostałych dwóch.",
+  breakEvenLabel: "Próg kosztu dnia bezczynności",
+  breakEvenAboveZero: "Powyżej tego dziennego kosztu bezczynności niższy modelowany koszt ma ścieżka adaptacyjna.",
+  breakEvenAboveZeroFormalFaster: "Powyżej tego dziennego kosztu bezczynności niższy modelowany koszt ma ścieżka formalna, ponieważ w tym profilu jest szybsza.",
+  breakEvenGeneral: "Próg równowagi pokazuje dzienny koszt bezczynności, przy którym zmienia się wynik centralny. Powyżej progu niższy modelowany koszt ma ścieżka szybsza w wybranym profilu, nie zawsze adaptacyjna.",
+  breakEvenFormalLoses: "ścieżka formalna kosztuje więcej już przy zerowym koszcie zwłoki. Kanał opóźnienia nie jest potrzebny do tego wyniku.",
+  breakEvenAdaptiveLoses: "ścieżka adaptacyjna kosztuje więcej już przy zerowym koszcie zwłoki.",
+  breakEvenNoDayDifference: "obie ścieżki trwają tyle samo, więc próg nie istnieje. O wyniku decydują wyłącznie koszty procesu i cyklu życia.",
+  bypassLabel: "Centralna scenariuszowa stopa obejść",
+  bypassNote: "Założenie modelowe skalowane przez kontrolę systemową; teoria nie dostarcza prawdopodobieństwa",
+  rigidLabel: "Ścieżka formalna",
+  flexibleLabel: "Ścieżka adaptacyjna",
+  chartTitle: "Porównanie wg wymiaru kosztów",
+  tableTitle: "Szczegółowe zestawienie",
+  colCostDim: "Wymiar kosztów",
+  colDiff: "Różnica",
+  sourcesTitle: "Źródła naukowe modelu",
+  importance: "Ważność",
+  // Step breakdown section
+  stepsTitle: "Kroki procesu: skąd wynika czas?",
+  stepsRigidDays: "Dni (formalny)",
+  stepsFlexDays: "Dni (adaptacyjny)",
+  stepsMandatory: "Wymagany prawnie",
+  stepsParticipants: "Uczestnicy (h)",
+  stepsEliminated: "eliminowany",
+  // Matrix section
+  matrixTitle: "Macierz 2D: proces × technologia",
+  matrixRigid: "Ścieżka formalna",
+  matrixFlexible: "Ścieżka adaptacyjna",
+  matrixTechLabel: "Poziom narzędzia",
+  matrixTotalCost: "Koszt całkowity",
+  matrixDays: "Dni",
+  matrixContextLabel: "Macierz uwzględnia bieżący kontekst:",
+  matrixContextDirect: "Wydatki Direct",
+  matrixContextIndirect: "Wydatki Indirect",
+  matrixContextUpstream: "Upstream (strategiczny)",
+  matrixContextDownstream: "Downstream (operacyjny)",
+  matrixContextDetail: "jawne, szerokie korekty nakładu pracy i koordynacji; czas kroków i dzienny koszt bezczynności nie mają ukrytej korekty kontekstowej.",
+  matrixNoContextNote: "Macierz pokazuje wszystkie kombinacje technologii × trybu procesu dla wybranego typu zakupu.",
+  matrixColorLegend: "Neutralna skala wielkości: szary oznacza niższą wartość liczbową, a niebieski wyższą. Wiersz podświetlony wskazuje aktualne ustawienie. Wartości uwzględniają efekty Spend Type × Process Phase.",
+  appliedMultipliersTitle: "Zastosowane mnożniki kontekstu",
+  appliedMultipliersNote: `Model ${LEGACY_MODEL_VERSION} stosuje szerokie mnożniki kontekstu wyłącznie do nakładu pracy i niepracowniczego narzutu koordynacyjnego. Pozostałe mechanizmy mają odrębne profile; 1,00 oznacza brak korekty.`,
+  // Sub-breakdown
+  staffCost: "Kadra (godziny × stawki)",
+  coordCost: "Narzut administracyjny (bez pracy ról)",
+  toolCost: "Licencja narzędzia",
+  pipeFieldTitle: "Dlaczego ta różnica istnieje? Model tunelu i pola.",
+  pipeLabel: "Ścieżka formalna = topologia tunelu",
+  pipeDesc: "Ścieżka formalna porządkuje konkurencję i ogranicza dyskrecję, ale może też sekwencjonować pracę: a₁ → a₂ → ... → aₙ. Obejście jest możliwym ryzykiem do zmierzenia, nie automatycznym skutkiem procedury.",
+  fieldLabel: "Ścieżka adaptacyjna = topologia pola",
+  fieldDesc: "Ścieżka adaptacyjna działa w tej samej granicy uprawnień, konkurencji, etyki i dokumentacji. Może przyspieszać iteracje, lecz słaba konkurencja lub kontrola może odwrócić jej przewagę.",
+  pipeFieldSource: "Źródło modelu: Lipsky (1980) Street-Level Bureaucracy; Vaughan (1996) Challenger; Holmström & Milgrom (1991) Multitask Principal-Agent",
+  radarTitle: "Profil kosztów: 6 wymiarów (znormalizowane)",
+  radarSubtitle: "Każda oś pokazuje koszt w danym wymiarze jako % wartości wyższej (100 = max). Mniejsza powierzchnia = niższy koszt.",
+  sensitivityTitle: "Wrażliwość: koszty vs. wartość kontraktu",
+  sensitivitySubtitle: "Jak zmieniają się koszty całkowite przy zmianie wartości kontraktu. Pozostałe parametry stałe.",
+  sensitivityCostGapLabel: "Różnica",
+  sensitivityFooterNote: "Niebieska przerywana = różnica kosztów (formalny − adaptacyjny). Aktualny scenariusz przy 100% (wartość kontraktu 1×).",
+  benchmarkTitle: "Twój scenariusz na tle przypadków referencyjnych",
+  benchmarkSubtitle: "Różnica formalny − adaptacyjny (% kosztu ścieżki adaptacyjnej)",
+  benchmarkYours: "Twój scenariusz",
+  benchmarkSummary: (pct, rank, total) => `Różnica w Twoim scenariuszu wynosi ${pct}%. Jest wyższa niż w ${rank} z ${total} przypadków referencyjnych.`
+};
+var comparisonEn = {
+  costLabels: {
+    timeCost: "Time cost (staff)",
+    adminCost: "Admin overhead (coordination + tool)",
+    opportunityCost: "Opportunity cost",
+    productivityCost: "Selection-quality cost (discretion)",
+    renegotiationCost: "Formal amendments",
+    tcoCost: "Foregone TCO savings",
+    bypassCost: "Bypass exposure"
+  },
+  deltaHeadline: "Cost difference: formal − adaptive",
+  higherThan: "more for the formal path than the adaptive path",
+  lowerThan: "less for the formal path than the adaptive path",
+  modelAdjustContext: "model adjusted for context",
+  modelAdjustTitle: "Model adjustments applied:",
+  modelAdjustDirectTco: "Broad Direct staff-effort factor: ×1.10 (assumption)",
+  modelAdjustUpstreamBypass: "Upstream staff effort and coordination: ×1.15 (assumption)",
+  modelAdjustDownstreamProd: "Downstream staff effort ×0.90 and coordination ×0.85 (assumption)",
+  modelAdjustStrongest: "Combined Direct × Upstream staff factor: ×1.265",
+  axisEvidence: "Evidence axis (5 literature scalars)",
+  axisStructural: "Structural axis (daily cost ×0.25…×4, step durations ×0.7…×1.3)",
+  axisNoteStructural: "The width comes from the structural axis, not the evidence one. Your assumptions about the cost of a day and about step durations decide this result, not the parameters taken from research. Statutory PZP waits are invariant under both axes.",
+  axisNoteEvidence: "The width comes from the evidence axis. Statutory PZP waits are invariant under both axes.",
+  decompositionTitle: "What this difference is made of",
+  decompositionProcess: "Process (staff, admin, selection, bypass)",
+  decompositionDelay: "Delay (days × your daily cost)",
+  decompositionLifecycle: "Lifecycle (amendments, TCO)",
+  decompositionNote: "The delay bucket is the template day difference multiplied by the daily cost you supplied. It is an accounting identity, not a modelled result. Read it separately from the other two.",
+  breakEvenLabel: "Break-even daily cost of inaction",
+  breakEvenAboveZero: "Above this daily inaction cost, the adaptive path has the lower modelled total.",
+  breakEvenAboveZeroFormalFaster: "Above this daily inaction cost, the formal path has the lower modelled total because it is faster in this profile.",
+  breakEvenGeneral: "The break-even threshold is the daily inaction cost at which the central result changes sign. Above it, the faster path in the selected profile has the lower modelled total, and that path is not always adaptive.",
+  breakEvenFormalLoses: "the formal path already costs more at zero delay cost. The delay channel is not needed for this result.",
+  breakEvenAdaptiveLoses: "the adaptive path already costs more at zero delay cost.",
+  breakEvenNoDayDifference: "both paths take the same time, so no threshold exists. Process and lifecycle costs decide the result on their own.",
+  bypassLabel: "Central scenario bypass rate",
+  bypassNote: "Model assumption scaled by system controls; the cited theory does not provide a probability",
+  rigidLabel: "Formal path",
+  flexibleLabel: "Adaptive path",
+  chartTitle: "Cost comparison by dimension",
+  tableTitle: "Detailed breakdown",
+  colCostDim: "Cost dimension",
+  colDiff: "Difference",
+  sourcesTitle: "Academic sources",
+  importance: "Importance",
+  stepsTitle: "Process steps: why does it take this long?",
+  stepsRigidDays: "Days (formal)",
+  stepsFlexDays: "Days (adaptive)",
+  stepsMandatory: "Legally required",
+  stepsParticipants: "Participants (h)",
+  stepsEliminated: "eliminated",
+  matrixTitle: "2D matrix: process × technology",
+  matrixRigid: "Formal path",
+  matrixFlexible: "Adaptive path",
+  matrixTechLabel: "Technology level",
+  matrixTotalCost: "Total cost",
+  matrixDays: "Days",
+  matrixContextLabel: "Matrix reflects current context:",
+  matrixContextDirect: "Direct spend",
+  matrixContextIndirect: "Indirect spend",
+  matrixContextUpstream: "Upstream (strategic)",
+  matrixContextDownstream: "Downstream (operational)",
+  matrixContextDetail: "explicit broad staff-effort and coordination factors; step timing and daily inaction cost have no hidden context adjustment.",
+  matrixNoContextNote: "Matrix shows all technology × process mode combinations for the selected procurement type.",
+  matrixColorLegend: "Neutral magnitude scale: grey indicates a lower numeric value and blue a higher one. The highlighted row marks the current selection. Values include Spend Type × Process Phase effects.",
+  appliedMultipliersTitle: "Applied context multipliers",
+  appliedMultipliersNote: `Model ${LEGACY_MODEL_VERSION} applies broad context multipliers only to staff effort and non-labour coordination overhead. Other mechanisms use separate profiles; 1.00 means no adjustment.`,
+  staffCost: "Staff (hours × rates)",
+  coordCost: "Administrative overhead (excluding role labour)",
+  toolCost: "Tool licence",
+  pipeFieldTitle: "Why does this gap exist? The Tunnel and Field model.",
+  pipeLabel: "Formal path = tunnel topology",
+  pipeDesc: "The formal path structures competition and limits discretion, but may sequence work as a₁ → a₂ → ... → aₙ. Bypass is a risk to measure, not an automatic consequence of procedure.",
+  fieldLabel: "Adaptive path = field topology",
+  fieldDesc: "The adaptive path operates within the same authorisation, competition, ethics and documentation boundary. It can speed iteration, but weak competition or control can reverse its advantage.",
+  pipeFieldSource: "Model sources: Lipsky (1980) Street-Level Bureaucracy; Vaughan (1996) Challenger; Holmström & Milgrom (1991) Multitask Principal-Agent",
+  radarTitle: "Cost profile: 6 dimensions (normalised)",
+  radarSubtitle: "Each axis shows the cost in that dimension as a % of the higher value (100 = maximum). Smaller area = lower cost.",
+  sensitivityTitle: "Sensitivity: cost vs. contract value",
+  sensitivitySubtitle: "How total costs change as contract value varies. All other parameters fixed.",
+  sensitivityCostGapLabel: "Cost gap",
+  sensitivityFooterNote: "Blue dashed line = cost difference (formal − adaptive). Current scenario marked at 100% (contract value 1×).",
+  benchmarkTitle: "Your scenario vs reference cases",
+  benchmarkSubtitle: "Formal − adaptive cost difference (% of adaptive-path cost)",
+  benchmarkYours: "Your scenario",
+  benchmarkSummary: (pct, rank, total) => `Your scenario difference is ${pct}%, higher than ${rank} of ${total} reference cases.`
+};
+var researchExportV2Pl = {
+  title: "Rekord decyzji zakupowej",
+  sections: {
+    metadata: "Metadane",
+    context: "Wspólny kontekst",
+    designs: "Projekty alternatyw",
+    workflowSteps: "Etapy przebiegu procesu",
+    results: "Wyniki",
+    drivers: "Analiza czynników kosztowych",
+    coverage: "Zakres monetyzacji",
+    nonMonetized: "Wymiary niemonetyzowane",
+    assumptions: "Założenia",
+    calculationAnchors: "Kotwice obliczeniowe",
+    internalEvidence: "Wewnętrzne pochodzenie map przebiegu",
+    externalEvidence: "Dowody zewnętrzne",
+    retainedAssumptions: "Przeniesione założenia modelu 2.2.2",
+    legalProvenance: "Pochodzenie reguł prawnych",
+    migration: "Migracja danych wejściowych",
+    migrationAudit: "Audyt przeniesionych danych wejściowych",
+    postMigrationEdits: "Edycje po migracji"
+  },
+  fields: {
+    schemaVersion: "Wersja schematu",
+    modelVersion: "Wersja modelu",
+    calibrationId: "Identyfikator kalibracji",
+    legalRulesetId: "Identyfikator zbioru reguł prawnych",
+    scenarioId: "Identyfikator scenariusza",
+    scenario: "Scenariusz",
+    currency: "Waluta",
+    locale: "Język eksportu",
+    exportedAt: "Data eksportu",
+    workflowDesign: "Projekt przebiegu procesu zakupowego",
+    contractDesign: "Konstrukcja umowy",
+    activeDays: "Dni pracy aktywnej",
+    queueDays: "Dni oczekiwania",
+    elapsedDays: "Czas trwania",
+    roleCost: "Koszt pracy ról",
+    nonLabourCost: "Koszt pozapłacowy",
+    delayCost: "Koszt zwłoki",
+    contractCost: "Koszt konstrukcji umowy",
+    totalCost: "Koszt elementów objętych modelem",
+    deltaCost: "Różnica kosztu",
+    outerEnvelope: "Zewnętrzny zakres różnicy",
+    evidenceStatus: "Status dowodu",
+    supportedClaim: "Zakres wspierany przez źródło",
+    unsupportedClaim: "Czego źródło nie wspiera",
+    population: "Jurysdykcja lub populacja",
+    source: "Źródło",
+    provision: "Podstawa prawna",
+    occurrences: "Wystąpienia w mapach",
+    status: "Status",
+    sourceSchemaVersion: "Wersja schematu źródłowego",
+    legacyScenarioId: "Identyfikator starego scenariusza",
+    fieldsRequiringConfirmation: "Pola wymagające potwierdzenia",
+    confirmed: "Potwierdzono",
+    field: "Pole",
+    value: "Wartość",
+    alternative: "Alternatywa",
+    driver: "Czynnik",
+    assumption: "Założenie",
+    path: "Ścieżka danych",
+    evidenceIds: "Identyfikatory dowodów",
+    constructs: "Konstrukty",
+    predecessorIds: "Identyfikatory poprzedników",
+    criticalPathCases: "Warianty ścieżki krytycznej",
+    stepKind: "Rodzaj kroku",
+    disposition: "Dyspozycja migracyjna",
+    retainedValue: "Przeniesiona wartość",
+    changedFromLegacyScenario: "Zmieniono względem starego scenariusza",
+    materializedPaths: "Ścieżki materializacji",
+    sourceClass: "Klasa źródła",
+    sourceField: "Pole źródłowe",
+    role: "Rola",
+    roleHourlyRates: "Stawki godzinowe ról",
+    hourlyRate: "Stawka godzinowa",
+    beforeEdit: "Przed edycją",
+    afterEdit: "Po edycji",
+    before: "Przed",
+    after: "Po",
+    beforeEvidence: "Dowód przed edycją",
+    afterEvidence: "Dowód po edycji",
+    provenance: "Pochodzenie",
+    originalDisposition: "Pierwotna dyspozycja migracyjna"
+  },
+  axes: {
+    legalGovernanceBoundary: "Ramy prawne i ład zakupowy",
+    procedureFamily: "Rodzina procedury",
+    purchaseArchetype: "Archetyp zakupu",
+    executionChannel: "Kanał realizacji zakupu",
+    systemSupport: "Wsparcie systemowe",
+    initiatedOn: "Data wszczęcia"
+  },
+  axisValues: {
+    private_policy: "Polityka zakupowa sektora prywatnego",
+    public_internal_rules: "Wewnętrzne zasady zakupowe sektora publicznego",
+    pzp_classic_national: "PZP: zamówienia klasyczne poniżej progów unijnych",
+    pzp_classic_eu: "PZP: zamówienia klasyczne od progów unijnych",
+    private_competitive: "Konkurencyjna procedura prywatna",
+    private_negotiated: "Negocjowana procedura prywatna",
+    public_internal_competitive: "Wewnętrzna procedura konkurencyjna sektora publicznego",
+    pzp_basic: "Tryb podstawowy",
+    pzp_open: "Przetarg nieograniczony",
+    pzp_restricted: "Przetarg ograniczony",
+    framework_calloff: "Zamówienie wykonawcze z umowy ramowej",
+    custom_lawful: "Inna dopuszczalna procedura",
+    standardized_recurring: "Zakup standaryzowany i powtarzalny",
+    incomplete_requirement: "Zakup z niepełnym wymaganiem",
+    complex_service: "Złożona usługa",
+    continuity_critical: "Zakup krytyczny dla ciągłości działania",
+    capital_investment: "Inwestycja kapitałowa",
+    sourcing_event: "Postępowanie sourcingowe",
+    catalog_calloff: "Zamówienie z katalogu",
+    mrp_release: "Zlecenie zakupu z MRP",
+    custom: "Inny kanał realizacji",
+    manual: "Obsługa ręczna",
+    sourcing_platform: "Platforma sourcingowa",
+    transactional_erp: "Transakcyjny moduł ERP/P2P",
+    integrated_source_to_pay: "Zintegrowane Source-to-Pay"
+  },
+  alternatives: {
+    formalSequential: "Formalna ścieżka sekwencyjna",
+    adaptiveCompliant: "Adaptacyjna ścieżka zgodna z ramami"
+  },
+  range: {
+    low: "Niski",
+    central: "Centralny",
+    high: "Wysoki"
+  },
+  drivers: {
+    role_cost: "Koszt pracy ról",
+    non_labour_cost: "Koszt pozapłacowy",
+    delay_cost: "Koszt zwłoki",
+    competition_transfer: "Transfer konkurencji cenowej",
+    contract_amendment: "Aneksy do umowy",
+    tco: "Alokacja TCO",
+    informal_bypass: "Zakup poza zatwierdzonym procesem"
+  },
+  assumptions: {
+    contractValue: "Wartość umowy",
+    dailyCostOfInaction: "Dzienny koszt zwłoki",
+    pathCompetitionDiffers: "Czy konkurencja między ścieżkami się różni",
+    competitionDisadvantagedAlternative: "Wariant z ograniczonym dostępem dostawców",
+    competitionTransferRate: "Zakres transferu konkurencji",
+    amendmentDifferential: "Różnica częstości aneksów na kontrakt-rok",
+    amendmentContractYears: "Lata umowy objęte aneksami",
+    costPerAmendment: "Koszt jednego aneksu",
+    tcoDifferential: "Różnica alokacji TCO",
+    bypass: "Zakup poza zatwierdzonym procesem"
+  },
+  roles: {
+    requestor: "Wnioskodawca biznesowy",
+    buyer: "Kupiec",
+    lawyer: "Prawnik",
+    finance: "Finanse",
+    manager: "Kierownik",
+    executive: "Zarząd",
+    unknown: "Inna rola"
+  },
+  migration: {
+    native: "Natywny rekord modelu 2.3",
+    exact: "Dokładnie przeniesiony stary odnośnik",
+    partial: "Częściowo przeniesiony odnośnik po jawnym potwierdzeniu"
+  },
+  migrationDispositions: {
+    materialised: "Zmaterializowano",
+    retained_only: "Zachowano wyłącznie w audycie",
+    blocked: "Zablokowano"
+  },
+  migrationSourceClasses: {
+    post_migration_user_edit: "Edycja użytkownika po migracji"
+  },
+  evidenceClasses: {
+    empirical_anchor: "Kotwica empiryczna",
+    verified_postprint: "Zweryfikowany postprint",
+    official_case: "Przypadek urzędowy",
+    practitioner_observation: "Obserwacja praktyka",
+    illustrative_scenario: "Scenariusz ilustracyjny",
+    research_hypothesis: "Hipoteza badawcza",
+    retained_legacy_assumption: "Przeniesione założenie modelu 2.2.2",
+    user_input: "Dane podane przez użytkownika",
+    legal_rule: "Reguła prawna"
+  },
+  words: {
+    yes: "tak",
+    no: "nie",
+    included: "ujęty",
+    notMonetized: "niemonetyzowany",
+    noEvidenceIds: "brak identyfikatorów dowodów",
+    notApplicable: "nie dotyczy",
+    noPostMigrationEdits: "Brak edycji po migracji"
+  },
+  sign: {
+    positive: (amount) => `Formalna ścieżka sekwencyjna kosztuje o ${amount} więcej.`,
+    negative: (amount) => `Formalna ścieżka sekwencyjna kosztuje o ${amount} mniej.`,
+    zero: "Obie alternatywy mają taki sam centralny koszt całkowity.",
+    crossingZero: "Zewnętrzny zakres obejmuje zero i oba znaki. Samo to nie dowodzi zmiany znaku przy wspólnych założeniach dla obu wariantów."
+  },
+  date: (day, month, year) => `${day} ${month} ${year}`,
+  months: {
+    "01": "stycznia",
+    "02": "lutego",
+    "03": "marca",
+    "04": "kwietnia",
+    "05": "maja",
+    "06": "czerwca",
+    "07": "lipca",
+    "08": "sierpnia",
+    "09": "września",
+    "10": "października",
+    "11": "listopada",
+    "12": "grudnia"
+  }
+};
+var researchExportV2En = {
+  title: "Procurement decision record",
+  sections: {
+    metadata: "Metadata",
+    context: "Shared context",
+    designs: "Alternative designs",
+    workflowSteps: "Procurement workflow steps",
+    results: "Results",
+    drivers: "Cost-driver analysis",
+    coverage: "Monetisation coverage",
+    nonMonetized: "Non-monetised dimensions",
+    assumptions: "Assumptions",
+    calculationAnchors: "Calculation anchors",
+    internalEvidence: "Internal workflow provenance",
+    externalEvidence: "External evidence",
+    retainedAssumptions: "Retained model 2.2.2 assumptions",
+    legalProvenance: "Legal provenance",
+    migration: "Input migration",
+    migrationAudit: "Retained legacy input audit",
+    postMigrationEdits: "Post-migration edits"
+  },
+  fields: {
+    schemaVersion: "Schema version",
+    modelVersion: "Model version",
+    calibrationId: "Calibration identifier",
+    legalRulesetId: "Legal ruleset identifier",
+    scenarioId: "Scenario identifier",
+    scenario: "Scenario",
+    currency: "Currency",
+    locale: "Export language",
+    exportedAt: "Exported on",
+    workflowDesign: "Procurement workflow design",
+    contractDesign: "Contract design",
+    activeDays: "Active work days",
+    queueDays: "Waiting days",
+    elapsedDays: "Elapsed duration",
+    roleCost: "Role cost",
+    nonLabourCost: "Non-labour cost",
+    delayCost: "Delay cost",
+    contractCost: "Contract-design cost",
+    totalCost: "Cost of modelled elements",
+    deltaCost: "Cost difference",
+    outerEnvelope: "Outer difference range",
+    evidenceStatus: "Evidence status",
+    supportedClaim: "Claim supported by the source",
+    unsupportedClaim: "What the source does not support",
+    population: "Jurisdiction or population",
+    source: "Source",
+    provision: "Legal provision",
+    occurrences: "Workflow occurrences",
+    status: "Status",
+    sourceSchemaVersion: "Source schema version",
+    legacyScenarioId: "Legacy scenario identifier",
+    fieldsRequiringConfirmation: "Fields requiring confirmation",
+    confirmed: "Confirmed",
+    field: "Field",
+    value: "Value",
+    alternative: "Alternative",
+    driver: "Driver",
+    assumption: "Assumption",
+    path: "Data path",
+    evidenceIds: "Evidence identifiers",
+    constructs: "Constructs",
+    predecessorIds: "Predecessor identifiers",
+    criticalPathCases: "Critical-path cases",
+    stepKind: "Step kind",
+    disposition: "Migration disposition",
+    retainedValue: "Retained value",
+    changedFromLegacyScenario: "Changed from legacy scenario",
+    materializedPaths: "Materialised paths",
+    sourceClass: "Source class",
+    sourceField: "Source field",
+    role: "Role",
+    roleHourlyRates: "Role hourly rates",
+    hourlyRate: "Hourly rate",
+    beforeEdit: "Before edit",
+    afterEdit: "After edit",
+    before: "Before",
+    after: "After",
+    beforeEvidence: "Before evidence",
+    afterEvidence: "After evidence",
+    provenance: "Provenance",
+    originalDisposition: "Original migration disposition"
+  },
+  axes: {
+    legalGovernanceBoundary: "Legal and governance boundary",
+    procedureFamily: "Procedure family",
+    purchaseArchetype: "Purchase archetype",
+    executionChannel: "Purchase execution channel",
+    systemSupport: "System support",
+    initiatedOn: "Initiated on"
+  },
+  axisValues: {
+    private_policy: "Private-sector procurement policy",
+    public_internal_rules: "Public-sector internal procurement rules",
+    pzp_classic_national: "PZP: classic procurement below EU thresholds",
+    pzp_classic_eu: "PZP: classic procurement at or above EU thresholds",
+    private_competitive: "Private competitive procedure",
+    private_negotiated: "Private negotiated procedure",
+    public_internal_competitive: "Public-sector internal competitive procedure",
+    pzp_basic: "Basic procedure",
+    pzp_open: "Open procedure",
+    pzp_restricted: "Restricted procedure",
+    framework_calloff: "Framework call-off",
+    custom_lawful: "Other lawful procedure",
+    standardized_recurring: "Standardised recurring purchase",
+    incomplete_requirement: "Purchase with an incomplete requirement",
+    complex_service: "Complex service",
+    continuity_critical: "Continuity-critical purchase",
+    capital_investment: "Capital investment",
+    sourcing_event: "Sourcing event",
+    catalog_calloff: "Catalogue call-off",
+    mrp_release: "MRP purchase release",
+    custom: "Other execution channel",
+    manual: "Manual processing",
+    sourcing_platform: "Sourcing platform",
+    transactional_erp: "Transactional ERP/P2P",
+    integrated_source_to_pay: "Integrated source-to-pay"
+  },
+  alternatives: {
+    formalSequential: "Formal sequential alternative",
+    adaptiveCompliant: "Adaptive compliant alternative"
+  },
+  range: {
+    low: "Low",
+    central: "Central",
+    high: "High"
+  },
+  drivers: {
+    role_cost: "Role cost",
+    non_labour_cost: "Non-labour cost",
+    delay_cost: "Delay cost",
+    competition_transfer: "Competition-price transfer",
+    contract_amendment: "Contract amendments",
+    tco: "TCO allocation",
+    informal_bypass: "Off-process purchasing"
+  },
+  assumptions: {
+    contractValue: "Contract value",
+    dailyCostOfInaction: "Daily cost of delay",
+    pathCompetitionDiffers: "Whether competition differs between alternatives",
+    competitionDisadvantagedAlternative: "Alternative with restricted supplier access",
+    competitionTransferRate: "Competition-transfer range",
+    amendmentDifferential: "Amendment frequency difference per contract-year",
+    amendmentContractYears: "Contract years subject to amendments",
+    costPerAmendment: "Cost per amendment",
+    tcoDifferential: "TCO-allocation difference",
+    bypass: "Off-process purchasing"
+  },
+  roles: {
+    requestor: "Business requestor",
+    buyer: "Buyer",
+    lawyer: "Lawyer",
+    finance: "Finance",
+    manager: "Manager",
+    executive: "Executive",
+    unknown: "Other role"
+  },
+  migration: {
+    native: "Native model 2.3 record",
+    exact: "Exactly migrated legacy link",
+    partial: "Partially migrated link after explicit confirmation"
+  },
+  migrationDispositions: {
+    materialised: "Materialised",
+    retained_only: "Retained in the audit only",
+    blocked: "Blocked"
+  },
+  migrationSourceClasses: {
+    post_migration_user_edit: "User edit after migration"
+  },
+  evidenceClasses: {
+    empirical_anchor: "Empirical anchor",
+    verified_postprint: "Verified postprint",
+    official_case: "Official case",
+    practitioner_observation: "Practitioner observation",
+    illustrative_scenario: "Illustrative scenario",
+    research_hypothesis: "Research hypothesis",
+    retained_legacy_assumption: "Retained model 2.2.2 assumption",
+    user_input: "User-supplied input",
+    legal_rule: "Legal rule"
+  },
+  words: {
+    yes: "yes",
+    no: "no",
+    included: "included",
+    notMonetized: "not monetised",
+    noEvidenceIds: "no evidence identifiers",
+    notApplicable: "not applicable",
+    noPostMigrationEdits: "No post-migration edits"
+  },
+  sign: {
+    positive: (amount) => `The formal sequential alternative costs ${amount} more.`,
+    negative: (amount) => `The formal sequential alternative costs ${amount} less.`,
+    zero: "Both alternatives have the same central total cost.",
+    crossingZero: "The outer range crosses zero. This alone does not prove a sign reversal under shared assumptions."
+  },
+  date: (day, month, year) => `${day} ${month} ${year}`,
+  months: {
+    "01": "January",
+    "02": "February",
+    "03": "March",
+    "04": "April",
+    "05": "May",
+    "06": "June",
+    "07": "July",
+    "08": "August",
+    "09": "September",
+    "10": "October",
+    "11": "November",
+    "12": "December"
+  }
+};
+var researchExportV2T = {
+  pl: researchExportV2Pl,
+  en: researchExportV2En
+};
+var modelOverviewPl = {
+  metadata: {
+    title: "Dokumentacja modelu ProcuraCost",
+    description: "Jak ProcuraCost liczy koszt dwóch przebiegów tego samego zakupu: zasady obliczeń, źródła i ograniczenia."
+  },
+  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion}`,
+  title: "Centrum badawcze",
+  intro: "Tu można prześledzić zasady obliczeń, źródła, ograniczenia i materiały potrzebne do odtworzenia modelu 2.3. ProcuraCost nie wybiera procedury za użytkownika i nie zakłada kierunku różnicy kosztu.",
+  groups: {
+    contract: {
+      eyebrow: "Co model liczy, a czego nie",
+      title: "Co model liczy i na jakich warunkach",
+      items: {
+        assumptions: {
+          title: "Założenia",
+          body: "Wersjonowane parametry, zakresy i status dowodowy każdej wartości."
+        },
+        methodology: {
+          title: "Metoda obliczeń",
+          body: "Jak dane wejściowe są sprawdzane, przeliczane i zapisywane w wyniku."
+        },
+        evidence: {
+          title: "Mechanizmy i źródła",
+          body: "Jawne rozdzielenie twierdzeń źródłowych, założeń i wyników modelu."
+        }
+      }
+    },
+    reproducibility: {
+      eyebrow: "Badanie i replikacja",
+      title: "Od hipotezy do odtworzonego wyniku",
+      items: {
+        paper: {
+          title: "Agenda i artykuł badawczy",
+          body: "Pytania, hipotezy i granice wnioskowania empirycznego."
+        },
+        repository: {
+          title: "Kod i pakiet replikacyjny",
+          body: "Publiczna implementacja, testy oraz pliki wynikowe modelu 2.3."
+        }
+      }
+    },
+    context: {
+      eyebrow: "Kontekst zastosowania",
+      title: "Materiały poza rachunkiem kosztu",
+      items: {
+        practice: {
+          title: "Materiał praktyczny",
+          body: "Pytania o miejsca, w których proces się zacina, wymagania, odpowiedzialność i korzystanie z systemu."
+        },
+        team: {
+          title: "Zespół",
+          body: "Role i kompetencje osób rozwijających projekt."
+        }
+      }
+    }
+  },
+  sections: {
+    legalBoundary: {
+      label: "01 / wspólna granica",
+      title: "Ramy prawne i ład zakupowy",
+      body: "Obie alternatywy korzystają z tej samej rodziny procedury, daty wszczęcia i reguł prawnych. Obowiązkowe terminy PZP są zablokowane, udokumentowane i identyczne po obu stronach porównania."
+    },
+    workflowDesign: {
+      label: "02 / dwa projekty",
+      title: "Przebieg procesu i konstrukcja umowy",
+      body: "Każda alternatywa ma własną mapę czynności i zależności oraz zakresy czasu pracy, oczekiwania i kosztów innych niż praca. Konstrukcja umowy pozostaje osobnym wymiarem i nie jest zastępowana etykietą technologii."
+    },
+    costRecord: {
+      label: "03 / jawny rachunek",
+      title: "Rekord kosztu i pokrycia",
+      body: "Silnik sumuje koszt pracy ról, koszty inne niż praca, koszt zwłoki oraz elementy umowy wycenione w złotych. Rekord pokazuje też czynniki nieobjęte wyceną i źródło każdego założenia."
+    },
+    evidenceBoundary: {
+      label: "04 / granica wnioskowania",
+      title: "Założenia, źródła i obserwacje praktyczne",
+      body: "Dowody zewnętrzne, założenia przeniesione i obserwacje praktyczne mają odrębne statusy. Materiał Procurement&Beyond pomaga projektować pytania o wdrożenie, ale nie ustala parametrów ani zakresów modelu kosztowego."
+    }
+  },
+  rangeTitle: "Jak czytać wynik",
+  rangeDisclosure: "Delta oznacza koszt alternatywy formalnej i sekwencyjnej pomniejszony o koszt alternatywy adaptacyjnej i zgodnej. Zakres niski, centralny i wysoki wynika z zakresu założeń, a nie z oszacowania prawdopodobieństwa. Zewnętrzny zakres łączy przeciwne krańce kosztów obu wariantów. Przecięcie zera nie dowodzi zmiany znaku przy wspólnych założeniach.",
+  actionsTitle: "Materiały do decyzji",
+  actions: {
+    assumptions: "Rejestr założeń",
+    methodology: "Metoda obliczeń",
+    evidence: "Mechanizmy i źródła",
+    practice: "Procurement&Beyond, odcinek 8"
+  }
+};
+var modelOverviewEn = {
+  metadata: {
+    title: "Procurement cost model documentation | ProcuraCost",
+    description: "Calculation contract, evidence boundary and limitations of the ProcuraCost procurement cost model: what is calculated and where each value comes from."
+  },
+  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion}`,
+  title: "Research centre",
+  intro: "Trace the calculation contract, evidence, limitations and materials needed to reproduce model 2.3. ProcuraCost does not select a procedure for the user or assume the direction of the cost difference.",
+  groups: {
+    contract: {
+      eyebrow: "Model contract",
+      title: "What the model calculates and under which conditions",
+      items: {
+        assumptions: {
+          title: "Assumptions",
+          body: "Versioned parameters, ranges and the evidence status of each value."
+        },
+        methodology: {
+          title: "Calculation method",
+          body: "How the inputs are checked, calculated and recorded with the result."
+        },
+        evidence: {
+          title: "Mechanisms and evidence",
+          body: "An explicit separation of source claims, assumptions and model outputs."
+        }
+      }
+    },
+    reproducibility: {
+      eyebrow: "Research and replication",
+      title: "From hypothesis to reproduced result",
+      items: {
+        paper: {
+          title: "Research agenda and paper",
+          body: "Questions, hypotheses and the limits of empirical inference."
+        },
+        repository: {
+          title: "Code and replication package",
+          body: "The public implementation, tests and deterministic model 2.3 artefacts."
+        }
+      }
+    },
+    context: {
+      eyebrow: "Application context",
+      title: "Materials outside the cost calculation",
+      items: {
+        practice: {
+          title: "Practitioner material",
+          body: "Questions about process friction, requirements, accountability and adoption."
+        },
+        team: {
+          title: "Team",
+          body: "The roles and competencies of the people developing the project."
+        }
+      }
+    }
+  },
+  sections: {
+    legalBoundary: {
+      label: "01 / shared boundary",
+      title: "Legal and governance boundary",
+      body: "Both alternatives use the same procedure family, initiation date and legal rules. Mandatory PZP periods are locked, documented and identical on both sides of the comparison."
+    },
+    workflowDesign: {
+      label: "02 / two designs",
+      title: "Workflow and contract design",
+      body: "Each alternative has its own map of activities, dependencies, effort, waiting and non-labour cost. Contract design remains a separate dimension and is not replaced by a technology label."
+    },
+    costRecord: {
+      label: "03 / explicit calculation",
+      title: "Cost and coverage record",
+      body: "The engine adds role effort, non-labour cost, delay cost and only explicitly monetised contract dimensions. The record also identifies factors outside monetisation and the source of each assumption."
+    },
+    evidenceBoundary: {
+      label: "04 / inference boundary",
+      title: "Assumptions, sources and practitioner observations",
+      body: "External evidence, retained assumptions and practitioner observations have separate statuses. Procurement&Beyond material informs implementation questions but does not set cost-model parameters or ranges."
+    }
+  },
+  rangeTitle: "How to read the result",
+  rangeDisclosure: "Delta is the cost of the formal sequential alternative minus the cost of the adaptive compliant alternative. Low, central and high values form a declared scenario stress range, not a probability estimate. The outer range combines opposite endpoints of the two alternatives. Crossing zero alone does not establish a sign reversal under shared assumptions.",
+  actionsTitle: "Decision materials",
+  actions: {
+    assumptions: "Assumptions register",
+    methodology: "Calculation method",
+    evidence: "Mechanisms and evidence",
+    practice: "Procurement&Beyond episode 8"
+  }
+};
+var methodologyOverviewPl = {
+  metadata: {
+    title: "Metodologia porównania kosztów przetargu | ProcuraCost",
+    description: "Deterministyczna metoda porównania formalnej procedury sekwencyjnej i adaptacyjnego przebiegu zgodnego z PZP. Jawne założenia i zablokowane terminy prawne."
+  },
+  eyebrow: `Metodologia / model ${MODEL_V2_METADATA.modelVersion}`,
+  title: "Metoda porównania bez zaszytego kierunku wyniku",
+  intro: "Model rozdziela zgodność prawną, projekt przebiegu procesu, konstrukcję umowy, kanał realizacji i wsparcie systemowe. Każda z tych decyzji pozostaje widoczna w rekordzie.",
+  steps: [
+    {
+      title: "Ustal wspólną granicę",
+      body: "Wybierz ramy prawne i ład zakupowy, rodzinę procedury oraz datę wszczęcia. Kontekst spoza obsługiwanego zakresu jest odrzucany, a nie uzupełniany domysłem."
+    },
+    {
+      title: "Zaprojektuj obie mapy",
+      body: "Dla każdej alternatywy zdefiniuj czynności, poprzedniki, pracę aktywną, oczekiwanie, role i koszty inne niż praca. Czas wynika z najdłuższej ścieżki w grafie zależności."
+    },
+    {
+      title: "Zablokuj reguły prawne",
+      body: "Wymagane terminy są rozwiązywane z wersjonowanego zbioru reguł, mają jawne pochodzenie i nie podlegają skróceniu przez wsparcie systemowe."
+    },
+    {
+      title: "Oblicz każdą alternatywę",
+      body: "Koszt całkowity obejmuje pracę ról, koszty inne niż praca, iloczyn czasu i dziennego kosztu zwłoki oraz jawnie wycenione elementy umowy."
+    },
+    {
+      title: "Zapisz granice wyniku",
+      body: "Rekord decyzji zachowuje osie, oba projekty, informacje o tym, co jest wycenione, a co nie, założenia, źródła, pochodzenie prawne i historię migracji."
+    }
+  ],
+  examplesTitle: "Kiedy adaptacja wnosi wartość, a kiedy nie jest potrzebna",
+  examplesIntro: "Scenariusze są przykładami mechanizmów, nie rekomendacjami ani dowodem wyniku. Pokazują warunki, które należy sprawdzić przed zaprojektowaniem przebiegu zakupu.",
+  exampleGroups: {
+    adaptiveUse: {
+      title: "Warunki uzasadniające pracę adaptacyjną",
+      items: [
+        {
+          scenarioId: "erp_transformation_discovery",
+          title: "Transformacja ERP z niepełnym wymaganiem",
+          body: "Iteracyjne rozpoznanie integracji i potrzeb użytkowników ma sens, gdy rozwiązania docelowego nie da się rzetelnie opisać przed kontaktem z rynkiem."
+        },
+        {
+          scenarioId: "logistics_service_redesign",
+          title: "Przeprojektowanie usługi logistycznej",
+          body: "Adaptacja pomaga, gdy model operacyjny, SLA i podział odpowiedzialności wymagają wspólnej weryfikacji. Sam scenariusz nie przesądza o niższym koszcie."
+        },
+        {
+          scenarioId: "public_it_open_with_market_consultation",
+          title: "Publiczne IT z wstępnymi konsultacjami rynkowymi",
+          body: "Konsultacje mogą doprecyzować potrzebę przed przetargiem nieograniczonym. Ustawowe terminy składania ofert i obowiązkowe terminy przed zawarciem umowy pozostają jednakowe dla obu alternatyw."
+        },
+        {
+          scenarioId: "discovery_solution_codesign",
+          title: "Współprojektowanie rozwiązania",
+          body: "Uczenie się z rynkiem może celowo zwiększyć czas i nakład pracy. Jest uzasadnione tylko wtedy, gdy wartość informacji przewyższa koszt tej dodatkowej pracy."
+        }
+      ]
+    },
+    stableUse: {
+      title: "Warunki, w których dodatkowa adaptacja nie rozwiązuje problemu",
+      items: [
+        {
+          scenarioId: "stable_private_standard_service",
+          title: "Stabilna usługa standardowa",
+          body: "Przy znanym wymaganiu i powtarzalnym rynku najpierw należy uprościć przebieg i kontrolę, zamiast dodawać etap rozpoznania bez wskazanego ryzyka."
+        },
+        {
+          scenarioId: "stable_capex_replacement",
+          title: "Odtworzeniowa inwestycja CAPEX",
+          body: "Znana specyfikacja i istotne bramki inwestycyjne mogą uzasadniać sekwencyjne decyzje. Wsparcie systemowe nie usuwa wartości kontroli właścicielskiej."
+        },
+        {
+          scenarioId: "catalog_calloff_control / mrp_release_control",
+          title: "Realizacja z katalogu albo MRP",
+          body: "Dostawca, cena i warunki są już uzgodnione w umowie. Właściwym problemem jest sprawna realizacja transakcji i obsługa wyjątków, nie ponowne projektowanie postępowania zakupowego."
+        }
+      ]
+    }
+  },
+  deltaTitle: "Tożsamość porównania",
+  deltaIdentity: "ΔC = koszt alternatywy formalnej i sekwencyjnej − koszt alternatywy adaptacyjnej i zgodnej",
+  deltaExplanation: "Zamiana alternatyw odwraca znak delty i jej zewnętrzny zakres. Test nie narzuca liczby przypadków po żadnej stronie zera.",
+  rangeBoundary: "Zakres niski, centralny i wysoki jest deklarowanym zakresem scenariusza, nie przedziałem ufności ani prognozą prawdopodobieństwa.",
+  legalTitle: "Granica prawna",
+  legalBoundary: "Model obsługuje wskazane zakupy klasyczne. Konteksty sektorowe oraz obronności i bezpieczeństwa są celowo odrzucane. Dobór procedury szczególnej nadal wymaga oceny przesłanek przez właściwą osobę.",
+  practitionerTitle: "Granica materiału praktycznego",
+  practitionerBoundary: "Obserwacje z Procurement&Beyond, odcinek 8, wspierają pytania o miejsca, w których proces się zacina, ciągłość odpowiedzialności, wymagania, TCO i odpowiedzialną automatyzację. Nie są dowodem skuteczności wdrożeń i nie kalibrują modelu kosztowego.",
+  actions: {
+    model: "Model i założenia",
+    calculator: "Kalkulator",
+    practice: "Materiał praktyczny",
+    research: "Artykuł badawczy i bibliografia"
+  }
+};
+var methodologyOverviewEn = {
+  metadata: {
+    title: "Procurement cost comparison methodology | ProcuraCost",
+    description: "A deterministic method for comparing a formal sequential procurement procedure with an adaptive compliant workflow. Explicit assumptions, locked legal periods."
+  },
+  eyebrow: `Methodology / model ${MODEL_V2_METADATA.modelVersion}`,
+  title: "A comparison method without a built-in result direction",
+  intro: "The model separates legal compliance, procurement workflow design, contract design, execution channel and system support. Each decision remains visible in the record.",
+  steps: [
+    {
+      title: "Set the shared boundary",
+      body: "Select the legal and governance boundary, procedure family and initiation date. Context outside the supported scope is rejected rather than completed by assumption."
+    },
+    {
+      title: "Design both maps",
+      body: "For each alternative, define activities, predecessors, active work, waiting, roles and non-labour cost. Duration follows the longest path through the dependency graph."
+    },
+    {
+      title: "Lock legal rules",
+      body: "Required periods are resolved from a versioned ruleset, retain explicit provenance and cannot be shortened by system support."
+    },
+    {
+      title: "Calculate each alternative",
+      body: "Total cost comprises role effort, non-labour cost, elapsed time multiplied by the declared daily cost of inaction, and explicitly priced contract-design elements."
+    },
+    {
+      title: "Record the result boundary",
+      body: "The decision record preserves axes, both designs, monetisation coverage, non-monetised dimensions, assumptions, sources, legal provenance and migration history."
+    }
+  ],
+  examplesTitle: "When adaptation adds value and when it is unnecessary",
+  examplesIntro: "The scenarios illustrate mechanisms rather than recommendations or observed outcomes. They show conditions to test before designing the procurement workflow.",
+  exampleGroups: {
+    adaptiveUse: {
+      title: "Conditions that justify adaptive work",
+      items: [
+        {
+          scenarioId: "erp_transformation_discovery",
+          title: "ERP transformation with an incomplete requirement",
+          body: "Iterative discovery of integrations and user needs is relevant when the target solution cannot be specified responsibly before market engagement."
+        },
+        {
+          scenarioId: "logistics_service_redesign",
+          title: "Logistics service redesign",
+          body: "Adaptation helps when the operating model, service levels and allocation of responsibility need joint validation. The scenario does not establish lower cost."
+        },
+        {
+          scenarioId: "public_it_open_with_market_consultation",
+          title: "Public IT with preliminary market consultation",
+          body: "Consultation can clarify the need before an open procedure. Statutory submission and standstill periods remain identical for both alternatives."
+        },
+        {
+          scenarioId: "discovery_solution_codesign",
+          title: "Solution co-design",
+          body: "Learning with the market can deliberately add time and effort. It is justified only when the value of information exceeds the cost of that additional work."
+        }
+      ]
+    },
+    stableUse: {
+      title: "Conditions where more adaptation does not address the problem",
+      items: [
+        {
+          scenarioId: "stable_private_standard_service",
+          title: "Stable standard service",
+          body: "With a known requirement and repeatable market, simplify workflow and controls before adding discovery without a defined risk."
+        },
+        {
+          scenarioId: "stable_capex_replacement",
+          title: "Replacement capital investment",
+          body: "A known specification and material investment gates may justify sequential decisions. System support does not remove the value of accountable control."
+        },
+        {
+          scenarioId: "catalog_calloff_control / mrp_release_control",
+          title: "Catalogue or MRP execution",
+          body: "Supplier, price and terms are already contracted. The relevant problem is efficient transaction execution and exception handling, not redesigning sourcing."
+        }
+      ]
+    }
+  },
+  deltaTitle: "Comparison identity",
+  deltaIdentity: "ΔC = cost of the formal sequential alternative − cost of the adaptive compliant alternative",
+  deltaExplanation: "Swapping the alternatives reverses the delta and its outer range. The test imposes no quota on either side of zero.",
+  rangeBoundary: "Low, central and high values form a declared scenario range, not a confidence interval or probability forecast.",
+  legalTitle: "Legal boundary",
+  legalBoundary: "The model supports the stated classic procurement contexts. Sectoral, defence and security contexts fail closed. Selecting a special procedure still requires assessment of its legal grounds by an authorised person.",
+  practitionerTitle: "Practitioner-material boundary",
+  practitionerBoundary: "Observations from Procurement&Beyond episode 8 inform questions about process friction, ownership, requirements, TCO and responsible automation. They are not evidence of implementation effectiveness and do not calibrate the cost model.",
+  actions: {
+    model: "Model and assumptions",
+    calculator: "Calculator",
+    practice: "Practitioner material",
+    research: "Working paper and references"
+  }
+};
+var decisionRecordPl = {
+  eyebrow: "Zapis porównania",
+  sections: {
+    summary: "Różnica kosztu i zakres",
+    alternatives: "Porównywane alternatywy",
+    drivers: "Analiza czynników kosztowych",
+    coverage: "Zakres monetyzacji",
+    assumptions: "Założenia rekordu",
+    evidence: "Pochodzenie i dowody",
+    internalEvidence: "Wewnętrzne pochodzenie map przebiegu",
+    externalEvidence: "Dowody zewnętrzne",
+    reference: "Porównanie ze scenariuszem referencyjnym",
+    actions: "Eksport i nota metodologiczna"
+  },
+  delta: {
+    identity: "Koszt formalnej ścieżki sekwencyjnej minus koszt adaptacyjnej ścieżki zgodnej z ramami",
+    centralLabel: "Centralna różnica kosztu",
+    withoutDelay: "Różnica bez kosztu zwłoki",
+    delaySensitivity: "Wrażliwość na dzienny koszt zwłoki",
+    delaySensitivityNote: "Centralne czasy i pozostałe koszty pozostają stałe; zmienia się wyłącznie dzienny koszt zwłoki.",
+    outerRangeLabel: "Zewnętrzny zakres różnicy",
+    positive: "Formalna ścieżka sekwencyjna ma wyższy centralny koszt elementów objętych modelem.",
+    negative: "Adaptacyjna ścieżka zgodna z ramami ma wyższy centralny koszt elementów objętych modelem.",
+    zero: "Centralne koszty elementów objętych modelem są równe.",
+    crossing: "Zewnętrzny zakres obejmuje wartości ujemne i dodatnie. To konserwatywna granica różnicy, a nie dowód zmiany znaku przy wspólnych założeniach dla obu wariantów.",
+    touching: "Zewnętrzny zakres dochodzi do zera. Dopuszcza równość kosztów, ale nie obejmuje obu znaków.",
+    stable: "Znak jest stabilny w podanych zakresach. Nie jest to dowód statystyczny."
+  },
+  alternatives: {
+    total: "Koszt elementów objętych modelem",
+    duration: "Czas ścieżki krytycznej",
+    days: "dni",
+    stepCount: "Liczba kroków procesu",
+    lockCount: "Zablokowane obowiązkowe oczekiwania",
+    steps: "Kroki przebiegu procesu",
+    userLabel: "Nazwa nadana przez użytkownika",
+    baseLabel: "Nazwa projektu bazowego"
+  },
+  drivers: {
+    formal: "Formalna ścieżka sekwencyjna",
+    adaptive: "Adaptacyjna ścieżka zgodna z ramami",
+    contribution: "Wkład w różnicę kosztu",
+    directionFormal: "Ten czynnik zwiększa centralną różnicę po stronie formalnej ścieżki sekwencyjnej.",
+    directionAdaptive: "Ten czynnik zwiększa centralną różnicę po stronie adaptacyjnej ścieżki zgodnej z ramami.",
+    directionEqual: "Ten czynnik nie zmienia centralnej różnicy między alternatywami.",
+    pairedCaption: "Składniki różnicy i sparowane przypadki",
+    component: "Składnik",
+    contractCost: "Koszt umowy",
+    pairedTotal: "Suma sparowanych przypadków",
+    pairedCaveat: "Sparowane przypadki trzymają stawki i dzienny koszt zwłoki na tym samym poziomie dla obu wariantów. Wiersz zwłoki to różnica dni razy zadeklarowany koszt dnia, którego model nie weryfikuje. To rachunek przy założeniach, nie wynik empiryczny.",
+    delayShare: (share) => `Udział zwłoki w centralnej różnicy: ${share}.`
+  },
+  coverage: {
+    included: "Ujęte w sumie pieniężnej",
+    nonMonetized: "Raportowane bez monetyzacji",
+    contributionRange: "Zakres wkładu w różnicę kosztu",
+    evidenceClasses: "Klasy źródeł",
+    evidenceIdentifiers: "Identyfikatory dowodów",
+    noEvidenceIdentifiers: "Brak identyfikatorów dowodów"
+  },
+  assumptions: {
+    summary: (retained, userSupplied) => `Przeniesione założenia: ${retained}. Wartości podane przez użytkownika: ${userSupplied}.`,
+    context: "Wspólny kontekst zakupu",
+    economics: "Założenia ekonomiczne",
+    designs: "Projekty alternatyw",
+    roleRates: "Stawki godzinowe ról",
+    evidenceClass: "Klasa źródła",
+    pathCompetitionDiffers: "Czy konkurencja cenowa różni się między alternatywami",
+    competitionTransferNotApplicable: "Zakres transferu konkurencji nie ma zastosowania",
+    yes: "tak",
+    no: "nie"
+  },
+  evidence: {
+    supported: "Zakres wspierany przez źródło",
+    unsupported: "Czego źródło nie wspiera",
+    population: "Jurysdykcja lub populacja",
+    source: "Źródło",
+    publisher: "Wydawca",
+    constructs: "Konstrukty użyte w tym rekordzie",
+    openSource: "Otwórz źródło w nowej karcie",
+    externalLink: (title) => `${title}. Otwiera się w nowej karcie.`,
+    constructsById: {
+      workflow_duration: "czas przebiegu procesu",
+      role_effort: "nakład pracy ról",
+      problem_definition: "zdefiniowanie problemu",
+      market_consultation: "konsultacje rynkowe",
+      modular_contracting: "modułowa konstrukcja umowy",
+      supplier_access: "dostęp dostawców",
+      competition_transfer: "transfer konkurencji cenowej",
+      contract_adaptability: "zdolność dostosowania umowy",
+      contract_amendment: "aneksowanie umowy",
+      tco: "całkowity koszt posiadania",
+      informal_bypass: "zakup poza zatwierdzonym procesem",
+      innovation_procurement: "zamówienia innowacyjne"
+    }
+  },
+  reference: {
+    subtitle: (denominator, unit) => `Wszystkie przedziały używają jednej skali symetrycznej względem zera. Jej granica wynosi ${denominator} ${unit}.`,
+    low: "Niski",
+    central: "Centralny",
+    high: "Wysoki",
+    active: "Aktywny scenariusz",
+    other: "Scenariusz referencyjny",
+    accessibleRange: (scenario, low, central, high, unit) => `${scenario}. Niski: ${low} ${unit}. Centralny: ${central} ${unit}. Wysoki: ${high} ${unit}.`
+  },
+  actions: {
+    researchLabel: "Pliki rekordu do analizy",
+    downloadPdf: "Pobierz PDF",
+    downloadJson: "Pobierz JSON",
+    downloadCsv: "Pobierz CSV",
+    downloadMarkdown: "Pobierz Markdown",
+    generatingPdf: "Tworzenie PDF",
+    pdfError: "Nie udało się utworzyć PDF. Sprawdź połączenie i spróbuj ponownie.",
+    methodology: "Rekord przedstawia deterministyczne wyniki i zadeklarowane zakresy modelu 2.3. Nie stanowi rekomendacji ani dowodu statystycznego."
+  },
+  resultBar: {
+    regionLabel: "Ostatnie obliczenie",
+    currentLabel: "Wynik bieżących założeń",
+    staleLabel: "Wynik poprzednich założeń",
+    deltaLabel: "Różnica centralna",
+    rangeLabel: "Zewnętrzny zakres różnicy",
+    elapsedLabel: "Czas trwania",
+    daysUnit: "dni",
+    staleNote: "Założenia zmieniły się od tego obliczenia. Przelicz, aby zaktualizować zapis porównania.",
+    recalculate: "Przelicz",
+    openRecord: "Otwórz pełny zapis porównania"
+  }
+};
+var decisionRecordEn = {
+  eyebrow: "Decision record",
+  sections: {
+    summary: "Cost difference and range",
+    alternatives: "Compared alternatives",
+    drivers: "Cost-driver analysis",
+    coverage: "Monetisation coverage",
+    assumptions: "Record assumptions",
+    evidence: "Provenance and evidence",
+    internalEvidence: "Internal workflow provenance",
+    externalEvidence: "External evidence",
+    reference: "Reference scenario comparison",
+    actions: "Exports and methodology note"
+  },
+  delta: {
+    identity: "Formal sequential total minus adaptive compliant total",
+    centralLabel: "Central cost difference",
+    withoutDelay: "Difference excluding delay cost",
+    delaySensitivity: "Sensitivity to daily delay cost",
+    delaySensitivityNote: "Central durations and other costs remain fixed; only the daily delay cost changes.",
+    outerRangeLabel: "Outer difference range",
+    positive: "The formal sequential total is higher at the central assumptions.",
+    negative: "The adaptive compliant total is higher at the central assumptions.",
+    zero: "The central totals are equal.",
+    crossing: "The outer range crosses zero. This conservative bound does not prove that the sign reverses when both alternatives use the same shared assumptions.",
+    touching: "The outer range reaches zero. It permits equal costs but does not contain both signs.",
+    stable: "The sign is stable within the declared ranges; this is not statistical evidence."
+  },
+  alternatives: {
+    total: "Cost of modelled elements",
+    duration: "Critical-path duration",
+    days: "days",
+    stepCount: "Process step count",
+    lockCount: "Locked mandatory waits",
+    steps: "Procurement workflow steps",
+    userLabel: "User-supplied name",
+    baseLabel: "Base-design name"
+  },
+  drivers: {
+    formal: "Formal sequential alternative",
+    adaptive: "Adaptive compliant alternative",
+    contribution: "Contribution to the cost difference",
+    directionFormal: "This driver increases the central difference on the formal sequential side.",
+    directionAdaptive: "This driver increases the central difference on the adaptive compliant side.",
+    directionEqual: "This driver does not change the central difference between the alternatives.",
+    pairedCaption: "Difference components and paired cases",
+    component: "Component",
+    contractCost: "Contract cost",
+    pairedTotal: "Paired-case total",
+    pairedCaveat: "Paired cases hold rates and the daily cost of delay at the same level for both alternatives. The delay row is the difference in days multiplied by the declared daily cost, which the model does not verify. This is a calculation under assumptions, not an empirical result.",
+    delayShare: (share) => `Share of the central difference attributable to delay: ${share}.`
+  },
+  coverage: {
+    included: "Included in the monetary total",
+    nonMonetized: "Reported but not monetised",
+    contributionRange: "Contribution range for the cost difference",
+    evidenceClasses: "Source classes",
+    evidenceIdentifiers: "Evidence identifiers",
+    noEvidenceIdentifiers: "No evidence identifiers"
+  },
+  assumptions: {
+    summary: (retained, userSupplied) => `Retained assumptions: ${retained}. User-supplied values: ${userSupplied}.`,
+    context: "Shared purchasing context",
+    economics: "Economic assumptions",
+    designs: "Alternative designs",
+    roleRates: "Role hourly rates",
+    evidenceClass: "Source class",
+    pathCompetitionDiffers: "Whether price competition differs between alternatives",
+    competitionTransferNotApplicable: "The competition-transfer range is not applicable",
+    yes: "yes",
+    no: "no"
+  },
+  evidence: {
+    supported: "Claim supported by the source",
+    unsupported: "What the source does not support",
+    population: "Jurisdiction or population",
+    source: "Source",
+    publisher: "Publisher",
+    constructs: "Constructs used in this record",
+    openSource: "Open source in a new tab",
+    externalLink: (title) => `${title}. Opens in a new tab.`,
+    constructsById: {
+      workflow_duration: "workflow duration",
+      role_effort: "role effort",
+      problem_definition: "problem definition",
+      market_consultation: "market consultation",
+      modular_contracting: "modular contracting",
+      supplier_access: "supplier access",
+      competition_transfer: "price-competition transfer",
+      contract_adaptability: "contract adaptability",
+      contract_amendment: "contract amendment",
+      tco: "total cost of ownership",
+      informal_bypass: "off-process purchasing",
+      innovation_procurement: "innovation procurement"
+    }
+  },
+  reference: {
+    subtitle: (denominator, unit) => `Every interval uses one zero-centred scale with a ${denominator} ${unit} outer bound.`,
+    low: "Low",
+    central: "Central",
+    high: "High",
+    active: "Active scenario",
+    other: "Reference scenario",
+    accessibleRange: (scenario, low, central, high, unit) => `${scenario}. Low: ${low} ${unit}. Central: ${central} ${unit}. High: ${high} ${unit}.`
+  },
+  actions: {
+    researchLabel: "Record files for analysis",
+    downloadPdf: "Download PDF",
+    downloadJson: "Download JSON",
+    downloadCsv: "Download CSV",
+    downloadMarkdown: "Download Markdown",
+    generatingPdf: "Generating PDF",
+    pdfError: "The PDF could not be created. Check the connection and try again.",
+    methodology: "The record reports deterministic results and declared model 2.3 ranges. It is neither a recommendation nor statistical evidence."
+  },
+  resultBar: {
+    regionLabel: "Last calculation",
+    currentLabel: "Result for the current assumptions",
+    staleLabel: "Result for the previous assumptions",
+    deltaLabel: "Central difference",
+    rangeLabel: "Outer difference range",
+    elapsedLabel: "Elapsed time",
+    daysUnit: "days",
+    staleNote: "The assumptions have changed since this calculation. Recalculate to update the decision record.",
+    recalculate: "Recalculate",
+    openRecord: "Open the full decision record"
+  }
+};
+var decisionRecordT = {
+  pl: decisionRecordPl,
+  en: decisionRecordEn
+};
+var suitabilityPl = {
+  badge: "Porównanie warunków",
+  title: "Warunki zastosowania procedur zakupowych",
+  metadataTitle: "Warunki zastosowania procedur PZP: ProcuraCost",
+  metadataDescription: "Równorzędne rodziny procedur przetargowych, obowiązkowe terminy PZP i warunki do potwierdzenia dla zadeklarowanego kontekstu zakupu.",
+  intro: "Pokazuje warunki każdej dopuszczalnej ścieżki. Nie wskazuje najlepszej.",
+  neutralityNote: "Kolejność na liście ma wyłącznie znaczenie techniczne. Każda rodzina ma ten sam status, a wynik nie zastępuje analizy prawnej.",
+  visualSteps: ["Deklaracja", "Granica prawna", "Równy status"],
+  formTitle: "Deklarowany kontekst zakupu",
+  fields: {
+    boundary: "Ramy prawne i ład zakupowy",
+    archetype: "Archetyp zakupu",
+    channel: "Kanał realizacji zakupu",
+    support: "Wsparcie systemowe",
+    initiatedOn: "Data wszczęcia",
+    buyerRegime: "Rodzaj zamawiającego",
+    procurementObject: "Przedmiot zamówienia",
+    communicationMethod: "Sposób komunikacji"
+  },
+  options: {
+    boundary: {
+      private_policy: "Polityka zakupowa sektora prywatnego",
+      public_internal_rules: "Wewnętrzne zasady zakupowe sektora publicznego",
+      pzp_classic_national: "PZP: zamówienia klasyczne poniżej progów unijnych",
+      pzp_classic_eu: "PZP: zamówienia klasyczne od progów unijnych"
+    },
+    archetype: {
+      standardized_recurring: "Zakup standaryzowany i powtarzalny",
+      incomplete_requirement: "Zakup z niepełnym wymaganiem",
+      complex_service: "Złożona usługa",
+      continuity_critical: "Zakup krytyczny dla ciągłości działania",
+      capital_investment: "Inwestycja kapitałowa"
+    },
+    channel: {
+      sourcing_event: "Postępowanie sourcingowe",
+      catalog_calloff: "Zamówienie z katalogu",
+      mrp_release: "Zlecenie zakupu z MRP",
+      custom: "Inny kanał realizacji"
+    },
+    support: {
+      manual: "Obsługa ręczna",
+      sourcing_platform: "Platforma sourcingowa",
+      transactional_erp: "Transakcyjny moduł ERP/P2P",
+      integrated_source_to_pay: "Zintegrowane Source-to-Pay"
+    },
+    buyerRegime: {
+      classic: "Zamawiający klasyczny",
+      sectoral: "Zamawiający sektorowy",
+      defence_security: "Obronność i bezpieczeństwo"
+    },
+    procurementObject: {
+      supplies_services: "Dostawy lub usługi",
+      works: "Roboty budowlane"
+    },
+    communicationMethod: {
+      electronic: "Komunikacja elektroniczna",
+      other: "Inny sposób komunikacji"
+    }
+  },
+  submit: "Porównaj warunki zastosowania",
+  resultsTitle: "Równorzędny zbiór procedur objętych modelem",
+  resultsIntro: "Każdy wiersz ma ten sam status. Różnice dotyczą warunków zastosowania i obowiązkowych terminów.",
+  equalStatus: "Równorzędny kandydat",
+  candidateCount: (count) => `Liczba rodzin procedur: ${count}`,
+  criteriaTitle: "Warunki oceny",
+  conditionsTitle: "Do potwierdzenia w organizacji",
+  limitationsTitle: "Ograniczenia",
+  legalWaitsTitle: "Obowiązkowe terminy prawne objęte regułami modelu",
+  noLegalWaits: "Model nie przypisuje tej rodzinie obowiązkowego terminu ustawowego.",
+  waitDays: (days) => `${days} dni kalendarzowych`,
+  waitLabels: {
+    "model.legal.pzpBasic.bidSubmission": "Minimalny termin składania ofert",
+    "model.legal.pzpBasic.standstill": "Okres przed zawarciem umowy",
+    "model.legal.pzpOpen.bidSubmission": "Minimalny termin składania ofert",
+    "model.legal.pzpOpen.standstill": "Okres przed zawarciem umowy",
+    "model.legal.pzpRestricted.requestToParticipate": "Minimalny termin składania wniosków",
+    "model.legal.pzpRestricted.bidSubmission": "Minimalny termin składania ofert",
+    "model.legal.pzpRestricted.standstill": "Okres przed zawarciem umowy"
+  },
+  withheldTitle: "Procedury wymagające odrębnej oceny przesłanek",
+  withheldIntro: "Nie są kandydatami w tym porównaniu, ponieważ formularz nie zbiera przesłanek szczególnych wymaganych do ich zastosowania.",
+  methodTitle: "Granice metody",
+  outOfScopeTitle: "Porównanie wstrzymane",
+  outOfScopeIntro: "Dla tej deklaracji model nie tworzy zbioru procedur. Sprawdź zakres reguł i kompletność danych.",
+  liveReady: (count) => `Porównanie gotowe. Liczba rodzin procedur: ${count}.`,
+  liveOutOfScope: "Porównanie wstrzymane dla zadeklarowanego profilu.",
+  unavailableText: "Opis niedostępny w tej wersji językowej.",
+  states: {
+    condition_present: "Warunek zadeklarowany",
+    condition_to_verify: "Warunek do weryfikacji",
+    not_assessed: "Poza oceną"
+  },
+  criterionLabels: {
+    legal_boundary: "Granica prawna",
+    requirement_definition: "Definicja potrzeby",
+    competition_access: "Dostęp do konkurencji",
+    execution_channel: "Kanał realizacji",
+    workflow_learning: "Uczenie w przebiegu procesu",
+    system_support: "Wsparcie systemowe"
+  },
+  procedures: {
+    private_competitive: "Konkurencyjna procedura prywatna",
+    private_negotiated: "Negocjowana procedura prywatna",
+    public_internal_competitive: "Wewnętrzna procedura konkurencyjna sektora publicznego",
+    pzp_basic: "Tryb podstawowy",
+    pzp_open: "Przetarg nieograniczony",
+    pzp_restricted: "Przetarg ograniczony",
+    framework_calloff: "Zamówienie wykonawcze z umowy ramowej",
+    custom_lawful: "Inna dopuszczalna procedura"
+  },
+  keyText: {
+    "suitability.limitations.equalStatus": "Wszystkie wykazane rodziny procedur mają równy status w granicy modelu.",
+    "suitability.limitations.notLegalAdvice": "Wynik nie zastępuje analizy prawnej, regulaminu ani udokumentowanego uzasadnienia.",
+    "suitability.limitations.noReadinessInference": "Deklarowane wsparcie systemowe nie potwierdza gotowości organizacyjnej do wdrożenia.",
+    "suitability.limitations.customGroundsNotEvaluated": "Model nie ocenia przesłanek prawnych ani organizacyjnych dla konstrukcji niestandardowej.",
+    "suitability.conditions.frameworkApplicable": "Istnieje właściwa umowa ramowa, katalog lub umowa z dostawcą, z której można wykonać zamówienie.",
+    "suitability.conditions.learningMayAddWork": "Kontrolowane rozpoznanie potrzeby może zwiększyć czas i nakład pracy; jego wartość trzeba uzasadnić redukcją niepewności.",
+    "suitability.reasons.invalidInput": "Dane wejściowe nie mają oczekiwanej struktury.",
+    "suitability.reasons.invalidOrUnsupportedProfile": "Profil zawiera nieobsługiwaną wartość, wersję reguł albo datę poza zakresem 2026–2027.",
+    "suitability.reasons.unsupportedBuyerRegime": "Zamówienia sektorowe oraz obronne i bezpieczeństwa pozostają poza zakresem tej wersji.",
+    "suitability.reasons.missingPzpDeclaration": "Dla granicy PZP trzeba wskazać rodzaj zamawiającego, przedmiot zamówienia i sposób komunikacji.",
+    "suitability.reasons.incompatibleDeclaration": "Deklaracje PZP nie są zgodne z wybraną granicą prawną.",
+    "suitability.reasons.legalResolutionFailed": "Nie można potwierdzić zgodności rodziny procedur z zadeklarowaną granicą.",
+    "suitability.withheld.competitive_dialogue": "Dialog konkurencyjny",
+    "suitability.withheld.negotiation_with_notice": "Negocjacje z ogłoszeniem",
+    "suitability.withheld.innovation_partnership": "Partnerstwo innowacyjne",
+    "suitability.withheld.negotiation_without_notice": "Negocjacje bez ogłoszenia",
+    "suitability.withheld.direct_award": "Zamówienie z wolnej ręki"
+  },
+  criterionDetail: {
+    legal_boundary: "Granica została zadeklarowana przez użytkownika; model nie potwierdza statusu prawnego podmiotu.",
+    requirement_definition: {
+      standardized_recurring: "Potrzeba jest opisana jako powtarzalna i ustabilizowana. Dodatkowe rozpoznanie może nie wnosić wartości.",
+      incomplete_requirement: "Potrzeba wymaga kontrolowanego doprecyzowania przed zamknięciem rozwiązania i warunków umowy.",
+      complex_service: "Zakres usługi wymaga uzgodnienia zależności, rezultatów i odpowiedzialności stron.",
+      continuity_critical: "Projekt procesu powinien zabezpieczać dostępność, alternatywne źródła i warunki reakcji na zakłócenie.",
+      capital_investment: "Porównanie powinno obejmować koszt cyklu życia, wymagania techniczne i ryzyka uruchomienia."
+    },
+    competition_access: {
+      private_competitive: "Rodzina zakłada udokumentowane porównanie konkurencyjnych ofert.",
+      private_negotiated: "Trzeba potwierdzić dostęp do porównywalnych ofert lub udokumentować ograniczenie konkurencji.",
+      public_internal_competitive: "Rodzina zakłada konkurencję zgodną z regulaminem wewnętrznym.",
+      pzp_basic: "Rodzina obejmuje konkurencyjne postępowanie krajowe w granicy klasycznej PZP.",
+      pzp_open: "Rodzina zapewnia otwarty dostęp wykonawców w postępowaniu unijnym.",
+      pzp_restricted: "Rodzina obejmuje kwalifikację wykonawców, a następnie etap składania ofert.",
+      framework_calloff: "Konkurencję oceniono przy ustanawianiu właściwej umowy lub trzeba ją przeprowadzić zgodnie z jej zasadami.",
+      custom_lawful: "Model nie ocenia sposobu zapewnienia konkurencji dla konstrukcji niestandardowej."
+    },
+    execution_channel: {
+      sourcing_event: "Kanał służy przeprowadzeniu udokumentowanego postępowania sourcingowego.",
+      catalog_calloff: "Kanał służy zamówieniu z istniejącego katalogu lub umowy ramowej. Nie zastępuje nowego sourcingu.",
+      mrp_release: "Kanał służy zwolnieniu zapotrzebowania do istniejącego, zatwierdzonego dostawcy. Nie zastępuje nowego sourcingu.",
+      custom: "Niestandardowy kanał wymaga opisania kontroli, autoryzacji i śladu decyzyjnego."
+    },
+    workflow_learning: {
+      verify: "Iteracyjne rozpoznanie może zwiększyć czas i nakład pracy. Należy wskazać decyzje, które mają zostać wsparte nową informacją.",
+      notAssessed: "Model nie zakłada wartości dodatkowego uczenia dla tego archetypu."
+    },
+    system_support: "Narzędzie może wspierać czynności, ale samo nie potwierdza właściciela procesu, jakości danych ani korzystania z systemu."
+  },
+  conditionText: {
+    boundary: "Potwierdź właściwość zadeklarowanej granicy prawnej i regulaminu.",
+    archetype: "Potwierdź opis potrzeby i ryzyka właściwe dla wybranego archetypu.",
+    channel: {
+      sourcing_event: "Potwierdź zakres, role i ślad decyzyjny postępowania sourcingowego.",
+      catalog_calloff: "Potwierdź podstawę zamówienia w istniejącym katalogu lub umowie ramowej.",
+      mrp_release: "Potwierdź zatwierdzone źródło dostawy, parametry MRP i kontrolę wyjątku.",
+      custom: "Udokumentuj właściciela, kontrolę i autoryzację niestandardowego kanału."
+    },
+    support: "Zweryfikuj dane, konfigurację, odpowiedzialność i faktyczne użycie deklarowanego systemu."
+  }
+};
+var suitabilityEn = {
+  ...suitabilityPl,
+  badge: "Condition-based comparison",
+  title: "Procurement procedure suitability conditions",
+  metadataTitle: "Procurement procedure suitability conditions: ProcuraCost",
+  metadataDescription: "Equal-status procurement procedure families, mandatory PZP legal periods and conditions to confirm for the declared procurement context.",
+  intro: "It shows the conditions for every lawful route. It does not identify a best option.",
+  neutralityNote: "List order is technical only. Every family has the same status, and the result does not replace legal analysis.",
+  visualSteps: ["Declaration", "Legal boundary", "Equal status"],
+  formTitle: "Declared procurement context",
+  fields: {
+    boundary: "Legal and governance boundary",
+    archetype: "Purchase archetype",
+    channel: "Purchase execution channel",
+    support: "System support",
+    initiatedOn: "Initiated on",
+    buyerRegime: "Contracting authority regime",
+    procurementObject: "Procurement object",
+    communicationMethod: "Communication method"
+  },
+  options: {
+    boundary: {
+      private_policy: "Private-sector procurement policy",
+      public_internal_rules: "Public-sector internal procurement rules",
+      pzp_classic_national: "PZP: classic procurement below EU thresholds",
+      pzp_classic_eu: "PZP: classic procurement at or above EU thresholds"
+    },
+    archetype: {
+      standardized_recurring: "Standardised recurring purchase",
+      incomplete_requirement: "Purchase with an incomplete requirement",
+      complex_service: "Complex service",
+      continuity_critical: "Continuity-critical purchase",
+      capital_investment: "Capital investment"
+    },
+    channel: {
+      sourcing_event: "Sourcing event",
+      catalog_calloff: "Catalogue call-off",
+      mrp_release: "MRP purchase release",
+      custom: "Other execution channel"
+    },
+    support: {
+      manual: "Manual processing",
+      sourcing_platform: "Sourcing platform",
+      transactional_erp: "Transactional ERP/P2P",
+      integrated_source_to_pay: "Integrated source-to-pay"
+    },
+    buyerRegime: {
+      classic: "Classic contracting authority",
+      sectoral: "Utilities contracting entity",
+      defence_security: "Defence and security"
+    },
+    procurementObject: {
+      supplies_services: "Supplies or services",
+      works: "Works"
+    },
+    communicationMethod: {
+      electronic: "Electronic communication",
+      other: "Other communication method"
+    }
+  },
+  submit: "Compare suitability conditions",
+  resultsTitle: "Equal-status procedure set covered by the model",
+  resultsIntro: "Every row has the same status. Differences concern conditions of use and mandatory periods.",
+  equalStatus: "Equal-status candidate",
+  candidateCount: (count) => `Procedure families: ${count}`,
+  criteriaTitle: "Assessment conditions",
+  conditionsTitle: "To confirm within the organisation",
+  limitationsTitle: "Limitations",
+  legalWaitsTitle: "Mandatory legal periods covered by the ruleset",
+  noLegalWaits: "The model assigns no statutory mandatory period to this family.",
+  waitDays: (days) => `${days} calendar days`,
+  waitLabels: {
+    "model.legal.pzpBasic.bidSubmission": "Minimum tender submission period",
+    "model.legal.pzpBasic.standstill": "Standstill period",
+    "model.legal.pzpOpen.bidSubmission": "Minimum tender submission period",
+    "model.legal.pzpOpen.standstill": "Standstill period",
+    "model.legal.pzpRestricted.requestToParticipate": "Minimum participation-request period",
+    "model.legal.pzpRestricted.bidSubmission": "Minimum tender submission period",
+    "model.legal.pzpRestricted.standstill": "Standstill period"
+  },
+  withheldTitle: "Procedures requiring a separate assessment of statutory grounds",
+  withheldIntro: "They are not candidates in this comparison because the form does not collect the special grounds required for their use.",
+  methodTitle: "Method boundary",
+  outOfScopeTitle: "Comparison withheld",
+  outOfScopeIntro: "The model does not create a procedure set for this declaration. Check the ruleset coverage and data completeness.",
+  liveReady: (count) => `Comparison ready. Procedure families: ${count}.`,
+  liveOutOfScope: "Comparison withheld for the declared profile.",
+  unavailableText: "Description unavailable in this language version.",
+  states: {
+    condition_present: "Condition declared",
+    condition_to_verify: "Condition to verify",
+    not_assessed: "Not assessed"
+  },
+  criterionLabels: {
+    legal_boundary: "Legal boundary",
+    requirement_definition: "Requirement definition",
+    competition_access: "Access to competition",
+    execution_channel: "Execution channel",
+    workflow_learning: "Workflow learning",
+    system_support: "System support"
+  },
+  procedures: {
+    private_competitive: "Private competitive procedure",
+    private_negotiated: "Private negotiated procedure",
+    public_internal_competitive: "Public-sector internal competitive procedure",
+    pzp_basic: "Basic procedure",
+    pzp_open: "Open procedure",
+    pzp_restricted: "Restricted procedure",
+    framework_calloff: "Framework call-off",
+    custom_lawful: "Other lawful procedure"
+  },
+  keyText: {
+    "suitability.limitations.equalStatus": "All procedure families shown have equal status within the model boundary.",
+    "suitability.limitations.notLegalAdvice": "The result does not replace legal analysis, internal rules or a documented justification.",
+    "suitability.limitations.noReadinessInference": "Declared system support does not establish organisational implementation readiness.",
+    "suitability.limitations.customGroundsNotEvaluated": "The model does not assess the legal or organisational grounds for a custom design.",
+    "suitability.conditions.frameworkApplicable": "An applicable framework, catalogue or supplier contract exists and permits the call-off.",
+    "suitability.conditions.learningMayAddWork": "Controlled requirement discovery may add time and labour; its value needs justification through reduced uncertainty.",
+    "suitability.reasons.invalidInput": "The input does not have the expected structure.",
+    "suitability.reasons.invalidOrUnsupportedProfile": "The profile contains an unsupported value, ruleset version or date outside 2026–2027 coverage.",
+    "suitability.reasons.unsupportedBuyerRegime": "Utilities, defence and security procurement remain outside this version's scope.",
+    "suitability.reasons.missingPzpDeclaration": "A PZP boundary requires the authority regime, procurement object and communication method.",
+    "suitability.reasons.incompatibleDeclaration": "The PZP declarations are incompatible with the selected legal boundary.",
+    "suitability.reasons.legalResolutionFailed": "The procedure family cannot be resolved against the declared boundary.",
+    "suitability.withheld.competitive_dialogue": "Competitive dialogue",
+    "suitability.withheld.negotiation_with_notice": "Negotiated procedure with prior publication",
+    "suitability.withheld.innovation_partnership": "Innovation partnership",
+    "suitability.withheld.negotiation_without_notice": "Negotiated procedure without prior publication",
+    "suitability.withheld.direct_award": "Direct award"
+  },
+  criterionDetail: {
+    legal_boundary: "The user declared the boundary; the model does not establish the entity's legal status.",
+    requirement_definition: {
+      standardized_recurring: "The need is described as recurring and stable. Additional discovery may add no value.",
+      incomplete_requirement: "The need requires controlled definition before the solution and contract terms are fixed.",
+      complex_service: "The service scope requires agreement on dependencies, outcomes and party responsibilities.",
+      continuity_critical: "The workflow should address availability, alternative sources and disruption response terms.",
+      capital_investment: "The comparison should cover lifecycle cost, technical requirements and commissioning risk."
+    },
+    competition_access: {
+      private_competitive: "The family assumes a documented comparison of competitive offers.",
+      private_negotiated: "Confirm access to comparable offers or document the constraint on competition.",
+      public_internal_competitive: "The family assumes competition under the entity's internal rules.",
+      pzp_basic: "The family covers a national competitive procedure within the classic PZP boundary.",
+      pzp_open: "The family provides open supplier access in an EU-threshold procedure.",
+      pzp_restricted: "The family includes supplier qualification followed by tender submission.",
+      framework_calloff: "Competition was addressed when the applicable agreement was established or must follow its call-off rules.",
+      custom_lawful: "The model does not assess access to competition for a custom design."
+    },
+    execution_channel: {
+      sourcing_event: "The channel supports a documented sourcing event.",
+      catalog_calloff: "The channel places an order under an existing catalogue, framework or contract. It is not new sourcing.",
+      mrp_release: "The channel releases a requirement to an existing approved supplier. It is not new sourcing.",
+      custom: "A custom channel requires documented controls, authorisation and a decision trail."
+    },
+    workflow_learning: {
+      verify: "Iterative discovery may add time and labour. Identify the decisions that new information is intended to support.",
+      notAssessed: "The model assumes no value from additional learning for this archetype."
+    },
+    system_support: "A tool may support activities, but it does not establish process ownership, data quality or adoption."
+  },
+  conditionText: {
+    boundary: "Confirm the selected legal boundary and applicable internal rules.",
+    archetype: "Confirm the need and risk description for the selected archetype.",
+    channel: {
+      sourcing_event: "Confirm the scope, roles and decision trail for the sourcing event.",
+      catalog_calloff: "Confirm the ordering basis in an existing catalogue, framework or contract.",
+      mrp_release: "Confirm the approved source, MRP parameters and exception control.",
+      custom: "Document ownership, control and authorisation for the custom channel."
+    },
+    support: "Verify data, configuration, accountability and actual use of the declared system."
+  }
+};
+var modelV2Pl = {
+  scenarios: {
+    sourcePublisher: "Rejestr modelu ProcuraCost",
+    fleet_tco_reframing: {
+      name: "Flota: przeformułowanie TCO",
+      description: "Zakup floty, w którym warsztat kosztu cyklu życia jest widoczny w mapie procesu, bez monetyzowanej różnicy TCO między wariantami.",
+      sourceTitle: "Scenariusz 2.2.2: zakup floty pojazdów",
+      assumptionLabel: "Przeniesione założenia scenariusza floty",
+      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
+    },
+    erp_transformation_discovery: {
+      name: "Transformacja ERP: etap odkrywania",
+      description: "Zakup systemu ERP, w którym definicja potrzeb i kontakt z rynkiem są widocznymi elementami procesu.",
+      sourceTitle: "Scenariusz 2.2.2: umowa IT i ERP",
+      assumptionLabel: "Przeniesione założenia scenariusza ERP",
+      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
+    },
+    logistics_service_redesign: {
+      name: "Przeprojektowanie usługi logistycznej",
+      description: "Złożona usługa logistyczna porównana przy oddzielnych projektach przebiegu i umowy.",
+      sourceTitle: "Scenariusz 2.2.2: usługi logistyczne",
+      assumptionLabel: "Przeniesione założenia scenariusza logistycznego",
+      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
+    },
+    critical_material_continuity: {
+      name: "Ciągłość dostaw materiału krytycznego",
+      description: "Zakup materiału, w którym koszt dnia opisuje ryzyko przerwania ciągłości, a nie premię cenową.",
+      sourceTitle: "Scenariusz 2.2.2: materiały produkcyjne",
+      assumptionLabel: "Przeniesione założenia ciągłości dostaw",
+      assumptionDetail: "Wartości ekonomiczne, surowe sumy 44/24 dni oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
+    },
+    public_it_open_with_market_consultation: {
+      name: "Publiczne IT: przetarg nieograniczony z konsultacjami",
+      description: "Dwa zgodne z PZP projekty procesu dla tego samego zakupu IT, z identycznymi obowiązkowymi terminami.",
+      sourceTitle: "Scenariusz 2.2.2: publiczny zakup IT",
+      assumptionLabel: "Przeniesione założenia publicznego zakupu IT",
+      assumptionDetail: "Wartości ekonomiczne, surowe sumy 42/26 dni bez terminów prawnych oraz profil wsparcia systemowego i kosztów koordynacji lub narzędzi zachowują centra modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról są ilustracyjnymi założeniami modelu 2.3. Terminy PZP pochodzą z wersjonowanego zbioru reguł prawnych. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy, nie czasy, nakład pracy ani koszty."
+    },
+    stable_private_standard_service: {
+      name: "Stabilna standardowa usługa prywatna",
+      description: "Kontrola topologii pracy dla standaryzowanego zakupu: mapy i dostęp do rynku są identyczne. Różnicę dostępu można zadeklarować osobno jako stres.",
+      sourceTitle: "Scenariusz 2.2.2: kontrola mapy stabilnego zakupu",
+      assumptionLabel: "Przeniesione założenia stabilnego zakupu",
+      assumptionDetail: "Jawny stres transferu cenowego oparty na badaniu Szucsa porównuje otwartą konkurencję według kryteriów polityki z ograniczoną listą dostawców lub pozostaniem przy dotychczasowym dostawcy po rozpoznaniu rynku. Nie jest właściwością adaptacyjnego projektu procesu ani oszacowanym efektem dla tego scenariusza."
+    },
+    stable_capex_replacement: {
+      name: "Stabilna inwestycja odtworzeniowa CAPEX",
+      description: "Zakup środka trwałego z jawną mapą bramek inwestycyjnych i neutralnym zerowym centrum różnic TCO oraz aneksów.",
+      sourceTitle: "Scenariusz 2.2.2: inwestycja CAPEX",
+      assumptionLabel: "Przeniesione założenia inwestycji CAPEX",
+      assumptionDetail: "Wartość umowy, koszt dnia, stawki i czasy są zakresami założeń przeniesionymi z modelu 2.2.2."
+    },
+    discovery_solution_codesign: {
+      name: "Odkrywanie i współprojektowanie rozwiązania",
+      description: "Scenariusz, w którym wariant adaptacyjny kupuje uczenie się dłuższym i bardziej pracochłonnym procesem.",
+      sourceTitle: "Scenariusz 2.2.2: zakup odkrywczy",
+      assumptionLabel: "Przeniesione założenia zakupu odkrywczego",
+      assumptionDetail: "Dłuższa mapa wariantu adaptacyjnego jest falsyfikowalnym założeniem scenariusza, a nie obserwowanym efektem metody."
+    },
+    catalog_calloff_control: {
+      name: "Kontrola zamówienia katalogowego",
+      description: "Realizacja z umowy ramowej przy identycznych mapach i bez różnicy konkurencji między wariantami.",
+      sourceTitle: "Scenariusz 2.2.2: zamówienie z katalogu",
+      assumptionLabel: "Przeniesione założenia zamówienia katalogowego",
+      assumptionDetail: "Wartości i identyczne mapy są jawnymi założeniami kontrolnymi. Nie reprezentują wpływu wdrożenia systemu."
+    },
+    mrp_release_control: {
+      name: "Kontrola zwolnienia zlecenia MRP",
+      description: "Realizacja zapotrzebowania MRP uzgodnionego w umowie przy identycznych mapach obu wariantów.",
+      sourceTitle: "Scenariusz 2.2.2: zlecenie MRP",
+      assumptionLabel: "Przeniesione założenia zlecenia MRP",
+      assumptionDetail: "Wartości i identyczne mapy są założeniami kontrolnymi. Gotowość organizacyjna nie jest z nich wnioskowana."
+    }
+  },
+  evidence: {
+    californiaModular: {
+      sourceTitle: "California Redefines State Technology Procurement",
+      publisher: "California Department of Technology",
+      supported: "Źródło opisuje modułowe dzielenie dużych systemów, możliwość zmiany kursu oraz udział mniejszych dostawców.",
+      unsupported: "Nie identyfikuje przyczynowego wpływu tej metody na koszt ani czas scenariusza ProcuraCost.",
+      population: "Zamówienia technologiczne administracji stanu Kalifornia",
+      assumption: "Przykład wspiera opis mechanizmu jakościowego. Nie wyznacza zakresu liczbowego."
+    },
+    oecdRvul: {
+      sourceTitle: "Lessons learnt from the implementation of the pilot projects of strategic procurement: Public Procurement in Lithuania",
+      publisher: "OECD",
+      supported: "Przykład RVUL opisuje prawie rok pracy nad zdefiniowaniem problemu i przygotowaniem konsultacji rynkowych.",
+      unsupported: "Nie szacuje kosztu, oszczędności ani uniwersalnego czasu fazy odkrywania.",
+      population: "Pilotaż zamówienia innowacyjnego w Republican Vilnius University Hospital w Litwie",
+      assumption: "Czas konkretnego pilotażu nie jest przenoszony do map scenariuszy jako kalibracja."
+    },
+    uzpConsultation: {
+      sourceTitle: "Wstępne konsultacje rynkowe",
+      publisher: "Urząd Zamówień Publicznych",
+      supported: "Źródło opisuje konsultacje jako sposób poznania rozwiązań technicznych, ekonomicznych i organizacyjnych przed postępowaniem.",
+      unsupported: "Nie podaje wpływu konsultacji na koszt, czas ani wynik konkretnego postępowania.",
+      population: "Zamawiający i wykonawcy objęci polskim Prawem zamówień publicznych",
+      assumption: "Źródło wyznacza dopuszczalny mechanizm jakościowy, nie wartość parametru ekonomicznego."
+    },
+    ecInnovation: {
+      sourceTitle: "Guidance on Innovation Procurement",
+      publisher: "Komisja Europejska",
+      supported: "Wytyczne opisują praktyczne narzędzia zamówień innowacyjnych, w tym konsultacje rynkowe i dostęp do rozwiązań oferowanych przez rynek.",
+      unsupported: "Wytyczne nie są prawnie wiążącą wykładnią i nie kalibrują efektu kosztowego ProcuraCost.",
+      population: "Nabywcy publiczni i dostawcy działający w Unii Europejskiej",
+      assumption: "Przykłady jakościowe nie są podstawą zakresów liczbowych modelu."
+    },
+    szucs: {
+      sourceTitle: "Discretion and favoritism in public procurement",
+      publisher: "Journal of the European Economic Association",
+      supported: "Badanie identyfikuje kanał cenowy dyskrecji w węgierskich zamówieniach poniżej progu 25 mln HUF.",
+      unsupported: "Nie identyfikuje wpływu projektu przebiegu procesu ani transferu do wszystkich jurysdykcji i progów.",
+      population: "Węgierskie zamówienia publiczne poniżej progu procedury zaproszeniowej",
+      assumption: "Zakres stresu 2, 6 i 9 procent jest jawnym transferem scenariuszowym, nie estymacją dla Polski."
+    },
+    mechanismWorkflow: {
+      sourceTitle: "Alokacje mechanizmowych map przebiegu w modelu 2.3",
+      publisher: "Rejestr modelu ProcuraCost",
+      supported: "Zapis dokumentuje ilustracyjną kolejność kroków, podział dni i rozkład godzin ról w modelu 2.3. Surowe sumy pozostają na poziomie 44/24 dni, a dla publicznego IT 42/26 dni. Zachowane mnożniki wsparcia systemowego oraz profile kosztów koordynacji i narzędzi przenoszą centra modelu 2.2.2.",
+      unsupported: "Nie jest dowodem empirycznym czasu, nakładu pracy, kosztu ani wpływu któregokolwiek projektu przebiegu. Zewnętrzne studia przypadków wspierają wyłącznie nazwane mechanizmy.",
+      population: "Pięć ilustracyjnych scenariuszy map przebiegu modelu ProcuraCost 2.3",
+      assumption: "Kolejność kroków, podział dni i rozkład godzin ról są ilustracyjnymi założeniami modelu 2.3. Oddzielny zapis przeniesiony ze scenariusza obejmuje wartości ekonomiczne, stawki godzinowe, mnożnik wsparcia oraz profil kosztów koordynacji i narzędzi."
+    },
+    beuve: {
+      sourceTitle: "Doing It by the Book: Political Contestability and Public Contract Renegotiations",
+      publisher: "The Journal of Law, Economics, and Organization",
+      supported: "Analiza 2SLS wiąże sztywność umowy z roczną częstością formalnych aneksów w umowach parkingowych we Francji.",
+      unsupported: "Nie mierzy formalności przebiegu procesu zakupowego ani prawdopodobieństwa aneksu. Wynik to liczba aneksów na rok umowy.",
+      population: "Francuskie samorządowe umowy na obsługę parkingów",
+      assumption: "Zakres 0,077, 0,084 i 0,098 aneksu na rok kontraktu ze zweryfikowanego postprintu (tabela 4) opisuje częstotliwość, nie koszt. Model nie przelicza go na kwotę."
+    }
+  },
+  workflow: {
+    defineNeed: "Zdefiniowanie potrzeby",
+    engageMarket: "Kontakt z rynkiem",
+    evaluateAndAward: "Ocena i wybór",
+    marketConsultation: "Wstępne konsultacje rynkowe",
+    evaluateOffers: "Ocena ofert",
+    award: "Zawarcie umowy",
+    steps: {
+      rfi: "Rozpoznanie rynku",
+      rfq: "Zapytanie ofertowe i ocena ofert",
+      internal_approval: "Wewnętrzne zatwierdzenie",
+      negotiation: "Negocjacje umowy",
+      legal_review: "Przegląd prawny",
+      signing: "Podpisanie umowy",
+      needs_analysis: "Analiza potrzeb i wstępne konsultacje rynkowe",
+      procurement_documents: "Przygotowanie dokumentów zamówienia",
+      bid_evaluation: "Ocena ofert",
+      clarifications: "Wyjaśnienia treści ofert",
+      award_committee: "Komisja przetargowa",
+      contract_signing: "Podpisanie i rejestracja umowy",
+      requirements: "Wymagania i rozpoznanie rynku",
+      evaluation: "Ocena, negocjacje i wybór",
+      approval: "Zatwierdzenie",
+      contract: "Przygotowanie umowy",
+      business_case: "Uzasadnienie biznesowe i budżet CAPEX",
+      technical_spec: "Specyfikacja techniczna",
+      capex_committee: "Komitet CAPEX",
+      vendor_selection: "Wybór i ocena dostawcy",
+      final_approval: "Ostateczne zatwierdzenie zarządu",
+      problem_framing: "Zdefiniowanie problemu",
+      market_codesign: "Współprojektowanie z rynkiem",
+      rework_round: "Runda przeprojektowania",
+      need_identification: "Identyfikacja potrzeby",
+      catalog_selection: "Wybór z katalogu",
+      po_approval: "Zatwierdzenie zamówienia",
+      mrp_trigger: "Sygnał MRP",
+      po_generation: "Generowanie i weryfikacja zamówienia",
+      goods_receipt: "Potwierdzenie odbioru",
+      fleet_operating_baseline: "Stan bazowy wykorzystania floty",
+      fleet_lifecycle_cost_workshop: "Warsztat kosztu cyklu życia floty",
+      fleet_use_case_requirements: "Wymagania według przypadków użycia",
+      fleet_market_sounding: "Rozpoznanie rynku flotowego",
+      fleet_offer_evaluation: "Ocena ofert i wariantów floty",
+      fleet_contract_award: "Uzgodnienie i zawarcie umowy flotowej",
+      erp_current_state_baseline: "Stan obecny procesów i systemów",
+      erp_problem_framing: "Definicja problemu transformacji ERP",
+      erp_supplier_discovery: "Rozpoznanie dostawców i rozwiązań ERP",
+      erp_modular_scope: "Modułowy zakres wdrożenia",
+      erp_offer_evaluation: "Ocena ofert i negocjacje ERP",
+      erp_contract_award: "Uzgodnienie i zawarcie umowy ERP",
+      logistics_service_baseline: "Stan bazowy usługi logistycznej",
+      logistics_market_engagement: "Dialog z rynkiem usług logistycznych",
+      logistics_sla_interfaces: "Projekt SLA i interfejsów operacyjnych",
+      logistics_service_requirements: "Wymagania dla modelu usługi",
+      logistics_offer_evaluation: "Ocena ofert logistycznych",
+      logistics_contract_award: "Uzgodnienie i zawarcie umowy logistycznej",
+      critical_continuity_risk: "Ocena ryzyka ciągłości",
+      critical_supply_mapping: "Mapa rynku i źródeł dostaw",
+      critical_contingency_design: "Plan zabezpieczenia ciągłości",
+      critical_sourcing_strategy: "Strategia pozyskania materiału krytycznego",
+      critical_supplier_selection: "Ocena i wybór dostawców",
+      critical_contract_award: "Uzgodnienie i zawarcie umowy dostaw",
+      public_it_needs_definition: "Zdefiniowanie potrzeb dla zamówienia IT",
+      public_it_preliminary_market_consultation: "Wstępne konsultacje rynkowe dla IT",
+      public_it_consultation_synthesis: "Synteza ustaleń z konsultacji",
+      public_it_procurement_documents: "Przygotowanie dokumentów zamówienia IT",
+      public_it_bid_evaluation: "Ocena ofert w zamówieniu IT",
+      public_it_clarifications: "Wyjaśnienia treści ofert IT",
+      public_it_award_committee: "Komisja przetargowa i wybór oferty",
+      public_it_contract_signing: "Zawarcie umowy publicznego IT",
+      userDefined: "Krok użytkownika"
+    },
+    legal: {
+      pzpBasic: {
+        bidSubmission: "Obowiązkowy termin składania ofert",
+        standstill: "Obowiązkowy termin przed zawarciem umowy"
+      },
+      pzpOpen: {
+        bidSubmission: "Obowiązkowy termin składania ofert",
+        standstill: "Obowiązkowy termin przed zawarciem umowy"
+      },
+      pzpRestricted: {
+        requestToParticipate: "Obowiązkowy termin składania wniosków",
+        bidSubmission: "Obowiązkowy termin składania ofert",
+        standstill: "Obowiązkowy termin przed zawarciem umowy"
+      }
+    }
+  },
+  reasons: {
+    amendmentNotMonetized: "Częstotliwość aneksów nie mierzy ich kosztu pieniężnego, więc skutki aneksów pozostają poza rachunkiem.",
+    bypassNotMonetized: "Obejście nie jest monetyzowane bez zaobserwowanej lub podanej przez użytkownika częstości."
+  },
+  validation: {
+    missingField: "Brakuje wymaganego pola stanu kalkulatora.",
+    invalidSchemaVersion: "Wersja schematu odnośnika nie jest obsługiwana.",
+    invalidModelVersion: "Wersja modelu odnośnika nie jest obsługiwana.",
+    invalidCalibrationId: "Identyfikator kalibracji odnośnika nie jest obsługiwany.",
+    unknownScenario: "Identyfikator scenariusza nie istnieje w rejestrze modelu 2.3.",
+    unknownBoundary: "Identyfikator ram prawnych i ładu zakupowego jest nieznany.",
+    unknownProcedure: "Identyfikator rodziny procedury jest nieznany.",
+    unknownArchetype: "Identyfikator archetypu zakupu jest nieznany.",
+    unknownExecutionChannel: "Identyfikator kanału realizacji zakupu jest nieznany.",
+    unknownSystemSupport: "Identyfikator wsparcia systemowego jest nieznany.",
+    unknownWorkflowDesign: "Identyfikator projektu przebiegu procesu jest nieznany.",
+    unknownContractDesign: "Identyfikator konstrukcji umowy jest nieznany.",
+    axisMismatch: "Osie odnośnika nie odpowiadają wybranemu scenariuszowi.",
+    legacyMissingScenario: "Stary odnośnik nie zawiera identyfikatora scenariusza.",
+    legacyUnknownScenario: "Stary odnośnik wskazuje nieznany scenariusz.",
+    legacyCustomScenario: "Własnego starego scenariusza nie można odtworzyć bez potwierdzonej mapy procesu.",
+    legacyConfirmationRequired: "Część starego odnośnika wymaga jawnego potwierdzenia przed obliczeniem.",
+    legacyInvalidValue: "Stary odnośnik zawiera wartość, której nie można jednoznacznie przenieść.",
+    legacyUnrepresentableChangedField: "Zmienione pole starego modelu nie ma zgodnej reprezentacji w modelu 2.3."
+  }
+};
+var modelV2En = {
+  scenarios: {
+    sourcePublisher: "ProcuraCost model registry",
+    fleet_tco_reframing: {
+      name: "Fleet TCO reframing",
+      description: "Fleet procurement with a lifecycle-cost workshop visible in the workflow, without a monetised TCO difference between alternatives.",
+      sourceTitle: "Model 2.2.2 scenario: vehicle fleet procurement",
+      assumptionLabel: "Retained fleet scenario assumptions",
+      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
+    },
+    erp_transformation_discovery: {
+      name: "ERP transformation discovery",
+      description: "ERP procurement in which problem definition and market engagement are explicit parts of the workflow.",
+      sourceTitle: "Model 2.2.2 scenario: IT and ERP contract",
+      assumptionLabel: "Retained ERP scenario assumptions",
+      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
+    },
+    logistics_service_redesign: {
+      name: "Logistics service redesign",
+      description: "A complex logistics service compared with separate workflow and contract designs.",
+      sourceTitle: "Model 2.2.2 scenario: logistics services",
+      assumptionLabel: "Retained logistics scenario assumptions",
+      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
+    },
+    critical_material_continuity: {
+      name: "Critical material continuity",
+      description: "A material purchase in which the daily cost represents continuity risk rather than a price premium.",
+      sourceTitle: "Model 2.2.2 scenario: production materials",
+      assumptionLabel: "Retained supply-continuity assumptions",
+      assumptionDetail: "Economic values, the raw 44/24-day totals, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. External case studies support only the named mechanisms, not duration, effort or cost."
+    },
+    public_it_open_with_market_consultation: {
+      name: "Public IT: open procedure with market consultation",
+      description: "Two PZP-compliant workflow designs for the same IT purchase with identical mandatory periods.",
+      sourceTitle: "Model 2.2.2 scenario: public IT procurement",
+      assumptionLabel: "Retained public IT procurement assumptions",
+      assumptionDetail: "Economic values, the raw 42/26-day totals excluding legal periods, and the system-support and coordination or tool-cost profile preserve model 2.2.2 centres. Step order, day allocation and role-hour allocations are illustrative model 2.3 assumptions. PZP periods come from the versioned legal ruleset. External case studies support only the named mechanisms, not duration, effort or cost."
+    },
+    stable_private_standard_service: {
+      name: "Stable private standard service",
+      description: "A workflow-topology control for a standardised purchase: the maps and market access are identical. A difference in access can be declared separately as a stress.",
+      sourceTitle: "Model 2.2.2 scenario: stable-purchase map control",
+      assumptionLabel: "Retained stable-purchase assumptions",
+      assumptionDetail: "The declared price-transfer stress based on Szucs compares open competition under the procurement policy criteria with a restricted supplier shortlist or incumbent continuation after market discovery. It is not a property of adaptive workflow design or an estimated effect for this scenario."
+    },
+    stable_capex_replacement: {
+      name: "Stable CAPEX replacement",
+      description: "A fixed-asset purchase with explicit investment gates and neutral zero central TCO and amendment differentials.",
+      sourceTitle: "Model 2.2.2 scenario: CAPEX investment",
+      assumptionLabel: "Retained CAPEX investment assumptions",
+      assumptionDetail: "Contract value, daily cost, rates and activity times are assumption ranges retained from model 2.2.2."
+    },
+    discovery_solution_codesign: {
+      name: "Discovery and solution co-design",
+      description: "A scenario in which the adaptive alternative buys learning through a longer, more labour-intensive process.",
+      sourceTitle: "Model 2.2.2 scenario: discovery purchase",
+      assumptionLabel: "Retained discovery-purchase assumptions",
+      assumptionDetail: "The longer adaptive map is a falsifiable scenario assumption, not an observed effect of a method."
+    },
+    catalog_calloff_control: {
+      name: "Catalogue call-off control",
+      description: "Framework execution with identical maps and no competition difference between the alternatives.",
+      sourceTitle: "Model 2.2.2 scenario: catalogue order",
+      assumptionLabel: "Retained catalogue-order assumptions",
+      assumptionDetail: "The values and identical maps are explicit control assumptions. They do not represent the effect of system implementation."
+    },
+    mrp_release_control: {
+      name: "MRP release control",
+      description: "Execution of a contracted MRP requirement with identical maps for both alternatives.",
+      sourceTitle: "Model 2.2.2 scenario: MRP order",
+      assumptionLabel: "Retained MRP-order assumptions",
+      assumptionDetail: "The values and identical maps are control assumptions. Organisational readiness is not inferred from them."
+    }
+  },
+  evidence: {
+    californiaModular: {
+      sourceTitle: "California Redefines State Technology Procurement",
+      publisher: "California Department of Technology",
+      supported: "The source describes breaking large systems into modules, the ability to change course and participation by smaller suppliers.",
+      unsupported: "It does not identify a causal cost or duration effect for a ProcuraCost scenario.",
+      population: "California state-government technology procurement",
+      assumption: "The example supports a qualitative mechanism. It does not set a numerical range."
+    },
+    oecdRvul: {
+      sourceTitle: "Lessons learnt from the implementation of the pilot projects of strategic procurement: Public Procurement in Lithuania",
+      publisher: "OECD",
+      supported: "The RVUL example describes almost a year of work to define the problem and prepare a market consultation.",
+      unsupported: "It does not estimate a cost, saving or universal duration for discovery work.",
+      population: "An innovation-procurement pilot at Republican Vilnius University Hospital in Lithuania",
+      assumption: "The duration of the specific pilot is not transferred to scenario maps as a calibration."
+    },
+    uzpConsultation: {
+      sourceTitle: "Preliminary market consultation",
+      publisher: "Polish Public Procurement Office",
+      supported: "The source describes consultation as a way to learn about technical, economic and organisational solutions before a procedure.",
+      unsupported: "It does not report the effect of consultation on cost, duration or the outcome of a particular procedure.",
+      population: "Contracting authorities and suppliers within Polish public procurement law",
+      assumption: "The source establishes a qualitative mechanism, not an economic parameter value."
+    },
+    ecInnovation: {
+      sourceTitle: "Guidance on Innovation Procurement",
+      publisher: "European Commission",
+      supported: "The guidance describes practical innovation-procurement tools, including market consultation and access to solutions available from the market.",
+      unsupported: "The guidance is not a legally binding interpretation and does not calibrate a ProcuraCost cost effect.",
+      population: "Public buyers and suppliers operating in the European Union",
+      assumption: "Qualitative examples are not used as the basis of numerical model ranges."
+    },
+    szucs: {
+      sourceTitle: "Discretion and favoritism in public procurement",
+      publisher: "Journal of the European Economic Association",
+      supported: "The study identifies a price channel of discretion in Hungarian procurement below the HUF 25 million threshold.",
+      unsupported: "It does not identify the effect of workflow design or transfer to every jurisdiction and threshold.",
+      population: "Hungarian public contracts below the invitational-procedure threshold",
+      assumption: "The 2, 6 and 9 per cent stress range is an explicit scenario transfer, not an estimate for Poland."
+    },
+    mechanismWorkflow: {
+      sourceTitle: "Model 2.3 mechanism-workflow allocations",
+      publisher: "ProcuraCost model registry",
+      supported: "The record documents illustrative model 2.3 step ordering, day allocation and role-hour distribution. Raw totals remain 44/24 days, or 42/26 days for public IT. Retained system-support multipliers and coordination and tool-cost profiles carry forward model 2.2.2 centres.",
+      unsupported: "It is not empirical evidence of duration, effort, cost or the effect of either workflow design. External case studies support only the named mechanisms.",
+      population: "Five illustrative ProcuraCost model 2.3 workflow scenarios",
+      assumption: "Step order, day allocation and role-hour distribution are illustrative model 2.3 assumptions. A separate retained scenario record covers economic values, hourly rates, the support multiplier, and coordination and tool-cost profiles."
+    },
+    beuve: {
+      sourceTitle: "Doing It by the Book: Political Contestability and Public Contract Renegotiations",
+      publisher: "The Journal of Law, Economics, and Organization",
+      supported: "The 2SLS analysis relates contractual rigidity to the annual frequency of formal amendments in French car-park contracts.",
+      unsupported: "It does not measure procurement workflow formality or the probability of an amendment. The outcome is amendments per contract-year.",
+      population: "French municipal car-park contracts",
+      assumption: "The 0.077, 0.084 and 0.098 amendments per contract-year range from the verified post-print (Table 4) describes frequency, not cost. The model does not convert it to money."
+    }
+  },
+  workflow: {
+    defineNeed: "Define the need",
+    engageMarket: "Engage the market",
+    evaluateAndAward: "Evaluate and select",
+    marketConsultation: "Preliminary market consultation",
+    evaluateOffers: "Evaluate tenders",
+    award: "Conclude the contract",
+    steps: {
+      rfi: "Market sounding",
+      rfq: "Request for quotation and tender evaluation",
+      internal_approval: "Internal approval",
+      negotiation: "Contract negotiation",
+      legal_review: "Legal review",
+      signing: "Contract signing",
+      needs_analysis: "Needs analysis and preliminary market consultation",
+      procurement_documents: "Prepare procurement documents",
+      bid_evaluation: "Tender evaluation",
+      clarifications: "Tender clarifications",
+      award_committee: "Award committee",
+      contract_signing: "Contract signing and registration",
+      requirements: "Requirements and market sounding",
+      evaluation: "Evaluation, negotiation and selection",
+      approval: "Approval",
+      contract: "Prepare the contract",
+      business_case: "Business case and CAPEX budget",
+      technical_spec: "Technical specification",
+      capex_committee: "CAPEX committee",
+      vendor_selection: "Supplier selection and evaluation",
+      final_approval: "Final board approval",
+      problem_framing: "Problem definition",
+      market_codesign: "Co-design with the market",
+      rework_round: "Re-scoping round",
+      need_identification: "Identify the need",
+      catalog_selection: "Catalogue selection",
+      po_approval: "Purchase-order approval",
+      mrp_trigger: "MRP trigger",
+      po_generation: "Purchase-order generation and verification",
+      goods_receipt: "Goods receipt confirmation",
+      fleet_operating_baseline: "Fleet operating baseline",
+      fleet_lifecycle_cost_workshop: "Fleet lifecycle-cost workshop",
+      fleet_use_case_requirements: "Use-case-based requirements",
+      fleet_market_sounding: "Fleet market sounding",
+      fleet_offer_evaluation: "Fleet options and tender evaluation",
+      fleet_contract_award: "Fleet contract alignment and award",
+      erp_current_state_baseline: "Current-state process and systems baseline",
+      erp_problem_framing: "ERP transformation problem framing",
+      erp_supplier_discovery: "ERP supplier and solution discovery",
+      erp_modular_scope: "Modular implementation scope",
+      erp_offer_evaluation: "ERP tender evaluation and negotiation",
+      erp_contract_award: "ERP contract alignment and award",
+      logistics_service_baseline: "Logistics service baseline",
+      logistics_market_engagement: "Logistics market engagement",
+      logistics_sla_interfaces: "SLA and operating-interface design",
+      logistics_service_requirements: "Service-model requirements",
+      logistics_offer_evaluation: "Logistics tender evaluation",
+      logistics_contract_award: "Logistics contract alignment and award",
+      critical_continuity_risk: "Continuity-risk assessment",
+      critical_supply_mapping: "Supply-market and source mapping",
+      critical_contingency_design: "Continuity contingency design",
+      critical_sourcing_strategy: "Critical-material sourcing strategy",
+      critical_supplier_selection: "Supplier assessment and selection",
+      critical_contract_award: "Supply contract alignment and award",
+      public_it_needs_definition: "Public IT needs definition",
+      public_it_preliminary_market_consultation: "Preliminary market consultation for IT",
+      public_it_consultation_synthesis: "Market-consultation synthesis",
+      public_it_procurement_documents: "Public IT procurement documents",
+      public_it_bid_evaluation: "Public IT tender evaluation",
+      public_it_clarifications: "Public IT tender clarifications",
+      public_it_award_committee: "Award committee and tender selection",
+      public_it_contract_signing: "Public IT contract conclusion",
+      userDefined: "User-defined step"
+    },
+    legal: {
+      pzpBasic: {
+        bidSubmission: "Mandatory tender-submission period",
+        standstill: "Mandatory standstill before contract conclusion"
+      },
+      pzpOpen: {
+        bidSubmission: "Mandatory tender-submission period",
+        standstill: "Mandatory standstill before contract conclusion"
+      },
+      pzpRestricted: {
+        requestToParticipate: "Mandatory request-to-participate period",
+        bidSubmission: "Mandatory tender-submission period",
+        standstill: "Mandatory standstill before contract conclusion"
+      }
+    }
+  },
+  reasons: {
+    amendmentNotMonetized: "Amendment frequency does not measure monetary cost, so amendment impacts remain outside the calculation.",
+    bypassNotMonetized: "Bypass is not monetised without an observed or user-supplied rate."
+  },
+  validation: {
+    missingField: "A required calculator-state field is missing.",
+    invalidSchemaVersion: "The link schema version is not supported.",
+    invalidModelVersion: "The link model version is not supported.",
+    invalidCalibrationId: "The link calibration identifier is not supported.",
+    unknownScenario: "The scenario identifier is not in the model 2.3 registry.",
+    unknownBoundary: "The legal and governance boundary identifier is unknown.",
+    unknownProcedure: "The procedure-family identifier is unknown.",
+    unknownArchetype: "The purchase-archetype identifier is unknown.",
+    unknownExecutionChannel: "The purchase execution-channel identifier is unknown.",
+    unknownSystemSupport: "The system-support identifier is unknown.",
+    unknownWorkflowDesign: "The workflow-design identifier is unknown.",
+    unknownContractDesign: "The contract-design identifier is unknown.",
+    axisMismatch: "The link axes do not match the selected scenario.",
+    legacyMissingScenario: "The legacy link has no scenario identifier.",
+    legacyUnknownScenario: "The legacy link refers to an unknown scenario.",
+    legacyCustomScenario: "A legacy custom scenario cannot be reconstructed without a confirmed process map.",
+    legacyConfirmationRequired: "Part of the legacy link requires explicit confirmation before calculation.",
+    legacyInvalidValue: "The legacy link contains a value that cannot be migrated unambiguously.",
+    legacyUnrepresentableChangedField: "The changed legacy field has no compatible representation in model 2.3."
+  }
+};
+var modelV2T = { pl: modelV2Pl, en: modelV2En };
+var modelAssumptionsPl = {
+  metadata: {
+    title: "Rejestr założeń modelu kosztów przetargu | ProcuraCost",
+    description: "Zakresy ekonomiczne, klasy źródeł i pochodzenie danych dziesięciu scenariuszy modelu kosztów przetargu. Jawna kalibracja i granice interpretacji."
+  },
+  productName: "ProcuraCost",
+  eyebrow: `Dokumentacja modelu ${MODEL_V2_METADATA.modelVersion}`,
+  title: "Rejestr założeń modelu zakupowego",
+  lead: "Rejestr pokazuje dane wejściowe dziesięciu scenariuszy, klasy ich źródeł oraz granice interpretacji. Obie ścieżki są liczone w tym samym kontekście prawnym i operacyjnym.",
+  scopeNote: "Zakresy stresowe służą do sprawdzania skutków jawnych założeń skrajnych. Nie opisują prawdopodobieństwa ani błędu statystycznego.",
+  metadataLabels: {
+    schemaVersion: "Wersja schematu",
+    modelVersion: "Wersja modelu",
+    calibrationId: "Identyfikator kalibracji",
+    legalRulesetId: "Zbiór reguł prawnych"
+  },
+  sections: {
+    scenariosTitle: "Scenariusze i zakresy wejściowe",
+    scenariosIntro: "Pozycje zachowują kolejność rejestru modelu. Każda ujawnia sześć osi kontekstu oraz pełne metadane zakresów ekonomicznych.",
+    provenanceTitle: "Rejestr pochodzenia",
+    provenanceIntro: "Cztery zbiory pełnią odrębne funkcje: zachowują założenia wejściowe, ujawniają ilustracyjne alokacje map 2.3, opisują źródła zewnętrzne albo blokują terminy wynikające z reguł prawnych.",
+    retainedTitle: "Przeniesione założenia",
+    retainedIntro: "Wartości ekonomiczne, stawki godzinowe, sumy dni, mnożniki wsparcia systemowego oraz profile kosztów koordynacji i narzędzi zachowano z modelu 2.2.2. Kolejność kroków, podział dni i alokacje godzin ról w pięciu mapach mechanizmowych należą do oddzielnego zapisu ilustracyjnego 2.3.",
+    internalTitle: "Wewnętrzne pochodzenie map przebiegu",
+    internalIntro: "Zapis ujawnia ilustracyjną kolejność kroków, podział dni i alokacje godzin ról w pięciu mapach. Nie jest źródłem empirycznym; zewnętrzne studia przypadków wspierają tylko nazwane mechanizmy.",
+    externalTitle: "Dowody zewnętrzne",
+    externalIntro: "Źródła opisują mechanizmy, przypadki i granice transferu. Identyfikatory źródeł urzędowych nie służą do kalibracji wartości ekonomicznych.",
+    legalTitle: "Zablokowane pochodzenie prawne",
+    legalIntro: "Terminy w tej części pochodzą z wersjonowanego zbioru reguł. Są przypisane do daty wszczęcia i nie podlegają swobodnej zmianie w mapie procesu.",
+    neutralTitle: "Kontrola neutralna",
+    neutralIntro: "Kontrola zamówienia katalogowego wykorzystuje identyczne mapy procesu dla obu alternatyw. Równe koszty centralne i różnica równa zero potwierdzają neutralne zachowanie rachunku.",
+    neutralStress: "Zakres stresowy kontroli pokazuje zewnętrzną obwiednię przy jawnych wartościach niskich i wysokich.",
+    methodTitle: "Dalsza dokumentacja",
+    methodIntro: "Równania, zasady monetyzacji i ograniczenia stosowania opisuje metodologia modelu."
+  },
+  fields: {
+    scenarioId: "Identyfikator scenariusza",
+    context: "Kontekst zakupowy",
+    economicAssumptions: "Założenia ekonomiczne",
+    pathCompetitionDiffers: "Różnica ekspozycji konkurencyjnej",
+    competitionDisadvantagedAlternative: "Wariant z ograniczonym dostępem dostawców",
+    low: "Niski",
+    central: "Centralny",
+    high: "Wysoki",
+    rangeKind: "Rodzaj zakresu",
+    evidenceClass: "Klasa źródła",
+    evidenceIds: "Identyfikatory źródeł",
+    bypass: "Zakup poza zatwierdzonym procesem nie jest monetyzowany",
+    reason: "Uzasadnienie",
+    source: "Źródło",
+    sourceModelVersion: "Wersja modelu źródłowego",
+    sourceClass: "Klasa źródła",
+    constructs: "Obszary opisywane przez źródło",
+    supportedClaim: "Zakres wspierany przez źródło",
+    unsupportedClaim: "Czego źródło nie wspiera",
+    population: "Jurysdykcja lub populacja",
+    publicationKind: "Rodzaj publikacji",
+    publishedOn: "Data publikacji",
+    provision: "Podstawa prawna",
+    ruleId: "Identyfikator reguły",
+    initiatedOn: "Data wszczęcia",
+    lockedActiveDays: "Zablokowane dni pracy aktywnej",
+    lockedQueueDays: "Zablokowane dni oczekiwania",
+    occurrences: "Wystąpienia w mapach procesu",
+    mapsIdentical: "Mapy procesu są identyczne",
+    formalCentralTotal: "Centralny koszt ścieżki formalnej",
+    adaptiveCentralTotal: "Centralny koszt ścieżki adaptacyjnej",
+    delta: "Centralna różnica kosztu",
+    outerStressRange: "Zakres stresowy"
+  },
+  values: {
+    yes: "tak",
+    no: "nie",
+    applies: "uwzględniona",
+    notApplicable: "niewystępująca",
+    none: "brak"
+  },
+  assumptions: {
+    contractValue: "Wartość umowy",
+    dailyCostOfInaction: "Dzienny koszt zwłoki",
+    competitionTransferRate: "Transfer konkurencji cenowej",
+    amendmentDifferential: "Różnica częstości aneksów",
+    tcoDifferential: "Różnica kosztu TCO"
+  },
+  units: {
+    pln: "PLN",
+    plnPerDay: "PLN/dzień",
+    percentage: "%",
+    amendmentsPerContractYear: "aneksów / kontrakt-rok"
+  },
+  rangeKinds: {
+    fixed: "wartość stała",
+    calibrated: "zakres kalibracyjny",
+    stress: "zakres stresowy"
+  },
+  evidenceTypes: {
+    empirical_anchor: "kotwica empiryczna",
+    verified_postprint: "zweryfikowany postprint",
+    official_case: "materiał urzędowy",
+    practitioner_observation: "obserwacja praktyka",
+    illustrative_scenario: "scenariusz ilustracyjny",
+    research_hypothesis: "hipoteza badawcza"
+  },
+  publicationKinds: {
+    official_webpage: "strona urzędowa",
+    official_report: "raport instytucjonalny",
+    peer_reviewed_article: "artykuł recenzowany naukowo",
+    practitioner_report: "materiał praktyka",
+    internal_model_record: "wewnętrzny zapis modelu 2.3",
+    legacy_model_registry: "rejestr poprzedniej wersji modelu"
+  },
+  constructs: {
+    workflow_duration: "czas przebiegu procesu",
+    role_effort: "nakład pracy ról",
+    problem_definition: "definicja problemu zakupowego",
+    market_consultation: "konsultacje rynkowe",
+    modular_contracting: "modułowa konstrukcja umowy",
+    supplier_access: "dostęp dostawców",
+    competition_transfer: "transfer konkurencji",
+    contract_adaptability: "adaptowalność umowy",
+    contract_amendment: "aneksy do umowy",
+    tco: "całkowity koszt posiadania",
+    informal_bypass: "zakup poza procesem",
+    innovation_procurement: "zamówienia innowacyjne"
+  },
+  scenarioPosition: (current, total) => `Pozycja ${String(current).padStart(2, "0")} z ${String(total).padStart(2, "0")}`,
+  occurrenceLabel: (scenario, alternative2) => `${scenario}; ${alternative2}`,
+  showScenarioDetails: "Pokaż zakresy",
+  hideScenarioDetails: "Ukryj zakresy",
+  sourceLink: "Otwórz źródło",
+  sourceLinkLabel: (title) => `Otwórz źródło: ${title}`,
+  methodologyLink: "Przejdź do metodologii",
+  scenarios: modelV2Pl.scenarios,
+  evidence: modelV2Pl.evidence,
+  axes: researchExportV2Pl.axes,
+  axisValues: researchExportV2Pl.axisValues,
+  alternatives: researchExportV2Pl.alternatives,
+  evidenceClasses: researchExportV2Pl.evidenceClasses,
+  bypassReason: modelV2Pl.reasons.bypassNotMonetized
+};
+var modelAssumptionsEn = {
+  metadata: {
+    title: "Procurement cost model assumptions register | ProcuraCost",
+    description: "Economic ranges, source classes and provenance for ten procurement cost model scenarios. Explicit calibration and interpretation limits."
+  },
+  productName: "ProcuraCost",
+  eyebrow: `Model ${MODEL_V2_METADATA.modelVersion} documentation`,
+  title: "Procurement model assumptions register",
+  lead: "The register discloses the inputs for ten scenarios, their source classes, and the limits of interpretation. Both paths are calculated within the same legal and operational context.",
+  scopeNote: "Stress ranges test the consequences of explicit outer assumptions. They do not describe probability or statistical error.",
+  metadataLabels: {
+    schemaVersion: "Schema version",
+    modelVersion: "Model version",
+    calibrationId: "Calibration identifier",
+    legalRulesetId: "Legal ruleset"
+  },
+  sections: {
+    scenariosTitle: "Scenarios and input ranges",
+    scenariosIntro: "Entries retain the model registry order. Each discloses six context axes and the complete metadata for its economic ranges.",
+    provenanceTitle: "Provenance register",
+    provenanceIntro: "Four collections serve separate purposes: retaining input assumptions, disclosing illustrative model 2.3 workflow allocations, documenting external sources, or locking periods derived from legal rules.",
+    retainedTitle: "Retained assumptions",
+    retainedIntro: "Economic values, hourly rates, aggregate day totals, system-support multipliers, and coordination and tool-cost profiles are retained from model 2.2.2. Step order, day allocation and role-hour allocation in the five mechanism maps belong to a separate illustrative model 2.3 record.",
+    internalTitle: "Internal workflow provenance",
+    internalIntro: "The record discloses illustrative step ordering, day allocation and role-hour allocation for five maps. It is not an empirical source; external case studies support only the named mechanisms.",
+    externalTitle: "External evidence",
+    externalIntro: "Sources describe mechanisms, cases, and transfer limits. Official source identifiers are not used to calibrate economic values.",
+    legalTitle: "Locked legal provenance",
+    legalIntro: "Periods in this collection come from the versioned ruleset. They are tied to the initiation date and cannot be freely changed in the process map.",
+    neutralTitle: "Neutral control",
+    neutralIntro: "The catalogue call-off control uses identical process maps for both alternatives. Equal central costs and a zero difference confirm neutral calculation behaviour.",
+    neutralStress: "The control stress range reports the outer envelope under the explicit low and high values.",
+    methodTitle: "Further documentation",
+    methodIntro: "The model methodology documents the equations, monetisation rules, and limits of use."
+  },
+  fields: {
+    scenarioId: "Scenario identifier",
+    context: "Procurement context",
+    economicAssumptions: "Economic assumptions",
+    pathCompetitionDiffers: "Difference in competition exposure",
+    competitionDisadvantagedAlternative: "Alternative with restricted supplier access",
+    low: "Low",
+    central: "Central",
+    high: "High",
+    rangeKind: "Range type",
+    evidenceClass: "Source class",
+    evidenceIds: "Source identifiers",
+    bypass: "Off-process purchasing is not monetised",
+    reason: "Rationale",
+    source: "Source",
+    sourceModelVersion: "Source model version",
+    sourceClass: "Source class",
+    constructs: "Areas described by the source",
+    supportedClaim: "What the source supports",
+    unsupportedClaim: "What the source does not support",
+    population: "Jurisdiction or population",
+    publicationKind: "Publication type",
+    publishedOn: "Published on",
+    provision: "Legal provision",
+    ruleId: "Rule identifier",
+    initiatedOn: "Initiated on",
+    lockedActiveDays: "Locked active work days",
+    lockedQueueDays: "Locked waiting days",
+    occurrences: "Occurrences in process maps",
+    mapsIdentical: "Process maps are identical",
+    formalCentralTotal: "Formal path central cost",
+    adaptiveCentralTotal: "Adaptive path central cost",
+    delta: "Central cost difference",
+    outerStressRange: "Stress range"
+  },
+  values: {
+    yes: "yes",
+    no: "no",
+    applies: "included",
+    notApplicable: "not applicable",
+    none: "none"
+  },
+  assumptions: {
+    contractValue: "Contract value",
+    dailyCostOfInaction: "Daily cost of delay",
+    competitionTransferRate: "Competition price transfer",
+    amendmentDifferential: "Amendment frequency difference",
+    tcoDifferential: "TCO cost difference"
+  },
+  units: {
+    pln: "PLN",
+    plnPerDay: "PLN/day",
+    percentage: "%",
+    amendmentsPerContractYear: "amendments / contract-year"
+  },
+  rangeKinds: {
+    fixed: "fixed value",
+    calibrated: "calibration range",
+    stress: "stress range"
+  },
+  evidenceTypes: {
+    empirical_anchor: "empirical anchor",
+    verified_postprint: "verified postprint",
+    official_case: "official material",
+    practitioner_observation: "practitioner observation",
+    illustrative_scenario: "illustrative scenario",
+    research_hypothesis: "research hypothesis"
+  },
+  publicationKinds: {
+    official_webpage: "official webpage",
+    official_report: "institutional report",
+    peer_reviewed_article: "peer-reviewed article",
+    practitioner_report: "practitioner material",
+    internal_model_record: "internal model 2.3 record",
+    legacy_model_registry: "previous model registry"
+  },
+  constructs: {
+    workflow_duration: "process duration",
+    role_effort: "role effort",
+    problem_definition: "procurement problem definition",
+    market_consultation: "market consultation",
+    modular_contracting: "modular contracting",
+    supplier_access: "supplier access",
+    competition_transfer: "competition transfer",
+    contract_adaptability: "contract adaptability",
+    contract_amendment: "contract amendments",
+    tco: "total cost of ownership",
+    informal_bypass: "off-process purchasing",
+    innovation_procurement: "innovation procurement"
+  },
+  scenarioPosition: (current, total) => `Entry ${String(current).padStart(2, "0")} of ${String(total).padStart(2, "0")}`,
+  occurrenceLabel: (scenario, alternative2) => `${scenario}; ${alternative2}`,
+  showScenarioDetails: "Show ranges",
+  hideScenarioDetails: "Hide ranges",
+  sourceLink: "Open source",
+  sourceLinkLabel: (title) => `Open source: ${title}`,
+  methodologyLink: "Open the methodology",
+  scenarios: modelV2En.scenarios,
+  evidence: modelV2En.evidence,
+  axes: researchExportV2En.axes,
+  axisValues: researchExportV2En.axisValues,
+  alternatives: researchExportV2En.alternatives,
+  evidenceClasses: researchExportV2En.evidenceClasses,
+  bypassReason: modelV2En.reasons.bypassNotMonetized
+};
+var agentToolPl = {
+  interpretation: "Różnica to koszt przebiegu formalnego sekwencyjnego minus koszt adaptacyjnego zgodnego z przepisami. Wartości startowe scenariusza są zadeklarowanymi założeniami, a nie obserwowanymi wynikami organizacji. Czasy i pracochłonność kroków, których nie ma w userInputs, pochodzą ze scenariusza. Żadne czasy ani pracochłonność nie skalują się z wartością zamówienia. To porównanie kosztów, a nie wskazanie trybu.",
+  contractValueWithoutStress: "Podana wartość zamówienia nie wpłynęła na różnicę. W modelu działa ona tylko przy zadeklarowanym teście konkurencji (competitionStress).",
+  unchangedResult: (paths) => `Przy pozostałych danych każda z tych wartości z osobna nie zmienia wyniku: ${paths}.`,
+  recordPart: (part, parts) => `Część ${part} z ${parts}. Pobierz wszystkie części (argument part), po jednej w wywołaniu, i połącz je po kolei.`
+};
+var agentToolEn = {
+  interpretation: "The difference is the formal sequential cost minus the adaptive compliant cost. Scenario starting values are declared assumptions, not observed organisational outcomes. Step durations and effort not listed in userInputs come from the scenario. No duration or effort scales with the contract value. This is a cost comparison, not advice on which procedure to use.",
+  contractValueWithoutStress: "The contract value you gave did not affect the difference. In the model it only acts when a competition stress is declared (competitionStress).",
+  unchangedResult: (paths) => `With your other values unchanged, none of these changes the result on its own: ${paths}.`,
+  recordPart: (part, parts) => `Part ${part} of ${parts}. Fetch every part (the part argument), one per call, and join them in order.`
+};
+var agentToolT = { pl: agentToolPl, en: agentToolEn };
+
+// lib/model-v2/suitability.ts
+var SUITABILITY_CRITERION_IDS = deepFreeze([
+  "legal_boundary",
+  "requirement_definition",
+  "competition_access",
+  "execution_channel",
+  "workflow_learning",
+  "system_support"
+]);
 
 // lib/research-export.ts
 var ALTERNATIVE_IDS4 = [
