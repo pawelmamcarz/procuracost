@@ -23,7 +23,8 @@ function laneRule(alternativeId: AlternativeId): string {
 
 function formatCurrency(value: number, lang: Lang): string {
   return new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB", {
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 

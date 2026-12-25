@@ -40,6 +40,12 @@ function formatValue(
   if (unit === "percentage") {
     return `${formatNumber(value * 100, lang)}${copy.units.percentage}`;
   }
+  if (unit === "pln") {
+    return `${new Intl.NumberFormat(lang === "pl" ? "pl-PL" : "en-GB", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)} ${copy.units.pln}`;
+  }
   return `${formatNumber(value, lang)} ${copy.units[unit]}`;
 }
 
